@@ -27,6 +27,7 @@ export interface RentalStats {
   overdue?: number;
   closed?: number;
   unpaid?: number;
+  cancelled?: number;
 }
 
 interface UseRentalsReturn {
@@ -48,9 +49,12 @@ interface UseRentalsReturn {
 }
 
 function mapApiStatus(status: string): Bill['rentalStatus'] {
-  switch (status) {
+  switch (status.toLowerCase()) {
     case 'closed':
       return 'closed';
+    case 'cancelled':
+    case 'canceled':
+      return 'cancelled';
     case 'returned':
       return 'partially_closed';
     case 'active':
@@ -111,7 +115,7 @@ function mapRentalFine(raw: any) {
   };
 }
 
-function mapApiRental(raw: any): Bill {
+function mapApiRental(raw: any, options?: { forceCancelled?: boolean }): Bill {
   const items: CartItem[] = (raw.items || []).map(mapRentalItem);
   const depositTransactions = raw.deposit_transactions || [];
   const deposits = depositTransactions.
@@ -152,8 +156,16 @@ function mapApiRental(raw: any): Bill {
   const totalItems = items.length;
   const returnedItems = items.filter((i) => i.status === 'returned').length;
 
-  let rentalStatus: Bill['rentalStatus'] = mapApiStatus(raw.status || '');
-  if (rentalStatus !== 'closed') {
+  const isCancelled =
+    Boolean(options?.forceCancelled) ||
+    Boolean(raw.is_cancelled) ||
+    Boolean(raw.cancelled) ||
+    ['cancelled', 'canceled'].includes(String(raw.status || '').toLowerCase());
+
+  let rentalStatus: Bill['rentalStatus'] = isCancelled
+    ? 'cancelled'
+    : mapApiStatus(raw.status || '');
+  if (rentalStatus !== 'closed' && rentalStatus !== 'cancelled') {
     const allReturned = totalItems > 0 && returnedItems === totalItems;
     if (allReturned || returnedItems > 0) {
       rentalStatus = 'partially_closed';
@@ -185,7 +197,33 @@ function mapApiRental(raw: any): Bill {
     isPassportTaken: raw.is_passport_taken || false,
     isDrivingLicenceTaken: raw.is_driving_licence_taken || false,
     rentalStatus,
-    apiStatus: raw.status as ApiRentalStatus | undefined
+    apiStatus: isCancelled ? 'cancelled' : (raw.status as ApiRentalStatus | undefined),
+    isCancelled
+  };
+}
+
+function buildRentalsUrl(
+  currentPage: number,
+  pageSize: number,
+  debouncedSearch?: string,
+  status?: 'all' | ApiRentalStatus
+): { url: string; isCancelledQuery: boolean } {
+  const params = new URLSearchParams();
+
+  params.append('page', currentPage.toString());
+  params.append('page_size', pageSize.toString());
+
+  if (debouncedSearch && debouncedSearch.trim()) {
+    params.append('search', debouncedSearch.trim());
+  }
+
+  if (status && status !== 'all') {
+    params.append('status', status);
+  }
+
+  return {
+    url: `${API_URL}rentals/?${params.toString()}`,
+    isCancelledQuery: status === 'cancelled'
   };
 }
 
@@ -236,21 +274,12 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
     // bills already on screen is updated.
     const quiet = opts?.quiet === true;
 
-    let baseUrl = `${API_URL}rentals/`;
-    const params = new URLSearchParams();
-
-    params.append('page', currentPage.toString());
-    params.append('page_size', pageSize.toString());
-
-    if (debouncedSearch && debouncedSearch.trim()) {
-      params.append('search', debouncedSearch.trim());
-    }
-
-    if (status && status !== 'all') {
-      params.append('status', status);
-    }
-
-    baseUrl += `?${params.toString()}`;
+    const { url: baseUrl, isCancelledQuery } = buildRentalsUrl(
+      currentPage,
+      pageSize,
+      debouncedSearch,
+      status
+    );
 
     const cacheKey = `rentals:${baseUrl}`;
 
@@ -277,7 +306,13 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
         setTotalPages(cached.totalPages);
         setHasNext(cached.hasNext);
         setHasPrevious(cached.hasPrevious);
-        if (cached.stats) setStats(cached.stats);
+        if (cached.stats) {
+          if (isCancelledQuery) {
+            setStats((prev) => ({ ...prev, ...cached!.stats }));
+          } else {
+            setStats(cached.stats);
+          }
+        }
         setLoading(false);
         // If fresh, skip network entirely (60s window)
         if (isFresh(cacheKey, 60_000)) return;
@@ -299,29 +334,61 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
       };
       const res = await fetch(baseUrl, { headers, signal: controller.signal });
       if (!res.ok) throw new Error(`Failed to fetch rentals (${res.status})`);
-      const data = (await res.json()) as PaginatedResponse<any> & {
+
+      type RentalsApiPayload = PaginatedResponse<any> & {
         total_bill_count?: number;
         total_open_bills_count?: number;
         total_returned_bills_count?: number;
         total_overdue_bills_count?: number;
         total_closed_bills_count?: number;
         total_unpaid_bills_count?: number;
-      };
-      const allResults = Array.isArray(data.results) ? data.results : [];
-      const count = data.count ?? allResults.length;
-      const next = Boolean(data.next);
-      const prev = Boolean(data.previous);
-      const pages = Math.max(1, Math.ceil(count / pageSize));
-      const apiStats: RentalStats = {
-        total: data.total_bill_count ?? count,
-        open: data.total_open_bills_count,
-        returned: data.total_returned_bills_count,
-        overdue: data.total_overdue_bills_count,
-        closed: data.total_closed_bills_count,
-        unpaid: data.total_unpaid_bills_count
+        total_cancelled_bills_count?: number;
+        total_canceled_bills_count?: number;
       };
 
-      const mapped = allResults.map(mapApiRental);
+      const data: RentalsApiPayload | any[] | any = await res.json();
+
+      let allResults: any[] = [];
+      let count = 0;
+      let next = false;
+      let prev = false;
+      let pages = 1;
+
+      if (Array.isArray(data)) {
+        count = data.length;
+        pages = Math.max(1, Math.ceil(count / pageSize));
+        const safePage = Math.min(currentPage, pages);
+        allResults = data.slice((safePage - 1) * pageSize, safePage * pageSize);
+        next = safePage < pages;
+        prev = safePage > 1;
+      } else if (data && Array.isArray(data.results)) {
+        allResults = data.results;
+        count = data.count ?? allResults.length;
+        next = Boolean(data.next);
+        prev = Boolean(data.previous);
+        pages = Math.max(1, Math.ceil(count / pageSize));
+      } else if (
+        data &&
+        typeof data === 'object' &&
+        (data.bill_number || data.items || data.id)
+      ) {
+        allResults = [data];
+        count = 1;
+        pages = 1;
+        next = false;
+        prev = false;
+      }
+
+      const rawObj =
+        data && !Array.isArray(data) && typeof data === 'object'
+          ? (data as RentalsApiPayload)
+          : undefined;
+      const explicitCancelledCount =
+        rawObj?.total_cancelled_bills_count ?? rawObj?.total_canceled_bills_count;
+
+      const mapped = allResults.map((raw) =>
+        mapApiRental(raw, { forceCancelled: isCancelledQuery })
+      );
       if (quiet) {
         // Patch data in place; never change which rows are shown or their order.
         const byId = new Map(mapped.map((b) => [b.id, b]));
@@ -333,14 +400,43 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
       setTotalPages(pages);
       setHasNext(next);
       setHasPrevious(prev);
-      setStats(apiStats);
+
+      let statsForCache: RentalStats;
+      if (isCancelledQuery) {
+        const cancelledStatsUpdate: RentalStats = {};
+        if (rawObj?.total_bill_count != null) cancelledStatsUpdate.total = rawObj.total_bill_count;
+        if (rawObj?.total_open_bills_count != null) cancelledStatsUpdate.open = rawObj.total_open_bills_count;
+        if (rawObj?.total_returned_bills_count != null) cancelledStatsUpdate.returned = rawObj.total_returned_bills_count;
+        if (rawObj?.total_overdue_bills_count != null) cancelledStatsUpdate.overdue = rawObj.total_overdue_bills_count;
+        if (rawObj?.total_closed_bills_count != null) cancelledStatsUpdate.closed = rawObj.total_closed_bills_count;
+        if (rawObj?.total_unpaid_bills_count != null) cancelledStatsUpdate.unpaid = rawObj.total_unpaid_bills_count;
+        const resolvedCancelled =
+          explicitCancelledCount ?? (!debouncedSearch?.trim() ? count : undefined);
+        if (resolvedCancelled != null) cancelledStatsUpdate.cancelled = resolvedCancelled;
+
+        statsForCache = cancelledStatsUpdate;
+        setStats((prevStats) => ({ ...prevStats, ...cancelledStatsUpdate }));
+      } else {
+        const apiStats: RentalStats = {
+          total: rawObj?.total_bill_count ?? count,
+          open: rawObj?.total_open_bills_count,
+          returned: rawObj?.total_returned_bills_count,
+          overdue: rawObj?.total_overdue_bills_count,
+          closed: rawObj?.total_closed_bills_count,
+          unpaid: rawObj?.total_unpaid_bills_count,
+          cancelled: explicitCancelledCount
+        };
+        statsForCache = apiStats;
+        setStats(apiStats);
+      }
+
       setCache(cacheKey, {
         rentals: mapped,
         totalCount: count,
         totalPages: pages,
         hasNext: next,
         hasPrevious: prev,
-        stats: apiStats
+        stats: statsForCache
       });
     } catch (err: any) {
       if (err.name === 'AbortError') return;
@@ -392,22 +488,19 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
                 updatedStats.closed = (updatedStats.closed != null ? updatedStats.closed : 0) + 1;
               } else if (mapped.rentalStatus === 'partially_closed') {
                 updatedStats.returned = (updatedStats.returned != null ? updatedStats.returned : 0) + 1;
+              } else if (mapped.rentalStatus === 'cancelled') {
+                updatedStats.cancelled = (updatedStats.cancelled != null ? updatedStats.cancelled : 0) + 1;
               }
               return updatedStats;
             });
           }
 
-          let baseUrl = `${API_URL}rentals/`;
-          const params = new URLSearchParams();
-          params.append('page', currentPage.toString());
-          params.append('page_size', pageSize.toString());
-          if (debouncedSearch && debouncedSearch.trim()) {
-            params.append('search', debouncedSearch.trim());
-          }
-          if (status && status !== 'all') {
-            params.append('status', status);
-          }
-          baseUrl += `?${params.toString()}`;
+          const { url: baseUrl } = buildRentalsUrl(
+            currentPage,
+            pageSize,
+            debouncedSearch,
+            status
+          );
           const cacheKey = `rentals:${baseUrl}`;
           const cached = getCached<any>(cacheKey);
           if (cached) {

@@ -37,7 +37,10 @@ export function BillPreview({
     }
   }, []);
 
-  const isRental = bill.items.some((item) => item.type === 'rent');
+  const isRental =
+    bill.items.some((item) => item.type === 'rent') ||
+    Boolean(bill.rentalStatus) ||
+    Boolean(bill.apiStatus);
 
   useEffect(() => {
     if (autoPrint && isRental && autoPrintedBillIdRef.current !== bill.id) {
@@ -110,6 +113,10 @@ export function RentalBillTemplate({ bill }: {bill: Bill;}) {
   const refund = deposit > netOwed ? deposit - netOwed : 0;
   const owing = deposit < netOwed ? netOwed - deposit : 0;
   const isOpen = bill.rentalStatus !== 'closed';
+  const isCancelled =
+    Boolean(bill.isCancelled) ||
+    bill.rentalStatus === 'cancelled' ||
+    bill.apiStatus === 'cancelled';
   const hasDiscount = discountAmount > 0;
   const hasFines = finesList.length > 0;
   const printedTime = new Date().toLocaleString('en-GB');
@@ -135,6 +142,17 @@ export function RentalBillTemplate({ bill }: {bill: Bill;}) {
   };
   return (
     <div className="p-6 text-black font-sans text-sm h-full flex flex-col relative">
+      {isCancelled && (
+        <div
+          className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+          aria-hidden="true">
+          <div className="border-[6px] border-red-600 text-red-600 rounded-2xl px-10 py-4 -rotate-[18deg] text-center opacity-60">
+            <p className="text-5xl font-extrabold uppercase tracking-[0.2em] leading-none">
+              CANCELLED
+            </p>
+          </div>
+        </div>
+      )}
       {/* Header Section */}
       <div className="flex justify-between items-start mb-4">
         {/* Top Left: Customer Details */}

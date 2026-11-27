@@ -19,7 +19,7 @@ import {
   Trash2,
   Ban
 } from 'lucide-react';
-import { Bill, Product, CashTransaction } from '../types';
+import { Bill, Product, CashTransaction, ApiRentalStatus } from '../types';
 import { useProducts } from '../hooks/useProducts';
 import { useRentals } from '../hooks/useRentals';
 import { useSales } from '../hooks/useSales';
@@ -37,13 +37,7 @@ import { PrintErrorModal } from './PrintErrorModal';
 // list — so the page can jump straight back to it after the data refreshes
 // or after a full browser refresh.
 const FOCUS_BILL_KEY = 'pos_history_focus_bill';
-type RentalFilter =
-  'all' |
-  'active' |
-  'returned' |
-  'overdue' |
-  'unpaid' |
-  'closed';
+type RentalFilter = 'all' | ApiRentalStatus;
 interface FocusRecord {
   id: string;
   type: 'rental' | 'sale';
@@ -947,7 +941,8 @@ export function HistoryPage({
               ['returned', 'Returned', 'returned'],
               ['overdue', 'Overdue', 'overdue'],
               ['unpaid', 'Unpaid', 'unpaid'],
-              ['closed', 'Closed', 'closed']] as
+              ['closed', 'Closed', 'closed'],
+              ['cancelled', 'Cancelled', 'cancelled']] as
               const).map(([value, label, statKey]) => {
                 const isActive = rentalFilter === value;
                 const count = isActive ? rentalTotalCount : rentalStats[statKey];
@@ -959,6 +954,7 @@ export function HistoryPage({
                     onClick={() => {
                       setRentalFilter(value);
                       setRentalPage(1);
+                      setEditingBillId(null);
                     }}
                     aria-pressed={isActive}
                     className={`px-4 py-2.5 rounded-lg text-sm font-bold border transition-colors flex items-center gap-2 ${isActive ?
@@ -1027,13 +1023,50 @@ export function HistoryPage({
           }
 
           {!rentalsLoading && !rentalsError && rentalBills.length === 0 ?
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
-              <Clock className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-gray-500 font-medium">No rental bills found</p>
-              <p className="text-gray-400 text-sm mt-1">
-                Create a rental order from the catalog to see it here.
-              </p>
-            </div> :
+            rentalFilter === 'cancelled' ? (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
+                <Ban className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500 font-medium">
+                  No cancelled rental bills found
+                </p>
+                <p className="text-gray-400 text-sm mt-1">
+                  {searchQuery.trim()
+                    ? 'No cancelled rental bill matched your search.'
+                    : 'Cancelled rental bills will appear here.'}
+                </p>
+                <button
+                  onClick={() => {
+                    setRentalFilter('all');
+                    setRentalPage(1);
+                  }}
+                  className="mt-3 text-sm text-blue-600 hover:text-blue-800 font-medium">
+                  Show all bills
+                </button>
+              </div>
+            ) : rentalFilter !== 'all' ? (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
+                <Clock className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500 font-medium">
+                  No {rentalFilter === 'active' ? 'open' : rentalFilter} rental bills
+                </p>
+                <button
+                  onClick={() => {
+                    setRentalFilter('all');
+                    setRentalPage(1);
+                  }}
+                  className="mt-3 text-sm text-blue-600 hover:text-blue-800 font-medium">
+                  Show all bills
+                </button>
+              </div>
+            ) : (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
+                <Clock className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500 font-medium">No rental bills found</p>
+                <p className="text-gray-400 text-sm mt-1">
+                  Create a rental order from the catalog to see it here.
+                </p>
+              </div>
+            ) :
 
             !rentalsLoading &&
             !rentalsError &&

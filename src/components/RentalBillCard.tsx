@@ -17,7 +17,24 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Bill } from '../types';
 import { formatPrice, formatQuantity } from '../utils/format';
 
+export function isRentalBillCancelled(bill: Bill): boolean {
+  return (
+    Boolean(bill.isCancelled) ||
+    bill.rentalStatus === 'cancelled' ||
+    bill.apiStatus === 'cancelled'
+  );
+}
+
 export function getRentalStatusBadge(bill: Bill) {
+  if (isRentalBillCancelled(bill)) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">
+        <Ban className="w-3 h-3 mr-1" />
+        Cancelled
+      </span>
+    );
+  }
+
   if (bill.rentalStatus === 'closed') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800">
@@ -155,6 +172,7 @@ export const RentalBillCard = memo(function RentalBillCard({
     'cash' | 'card' | 'bank_transfer'
   >('cash');
 
+  const isCancelled = isRentalBillCancelled(bill);
   const returnedCount = bill.items.filter((i) => i.status === 'returned').length;
   const totalDeposit =
     bill.depositHistory?.reduce((s, d) => s + d.amount, 0) ||
@@ -168,7 +186,10 @@ export const RentalBillCard = memo(function RentalBillCard({
   const balance = totalDeposit - netOwed;
   const hasOutstandingBalance = balance < 0;
   const needsPayment =
-    allItemsReturned && hasOutstandingBalance && bill.rentalStatus !== 'closed';
+    !isCancelled &&
+    allItemsReturned &&
+    hasOutstandingBalance &&
+    bill.rentalStatus !== 'closed';
 
   const isCardBusy = isCardRefreshing || (actionLoading?.includes(bill.id) ?? false);
 
@@ -183,12 +204,15 @@ export const RentalBillCard = memo(function RentalBillCard({
   return (
     <div
       data-bill-id={bill.id}
-      className={`bg-white rounded-xl shadow-sm border transition-shadow duration-200 ${isEditing
-          ? 'border-blue-300 ring-2 ring-blue-100'
-          : needsPayment
-            ? 'border-red-200 ring-1 ring-red-100'
-            : 'border-gray-200'
-        }`}>
+      className={`rounded-xl shadow-sm border transition-shadow duration-200 ${
+        isCancelled
+          ? 'bg-gray-50/70 border-red-200/80'
+          : isEditing
+            ? 'bg-white border-blue-300 ring-2 ring-blue-100'
+            : needsPayment
+              ? 'bg-white border-red-200 ring-1 ring-red-100'
+              : 'bg-white border-gray-200'
+      }`}>
       {/* Bill Header */}
       <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
@@ -262,7 +286,8 @@ export const RentalBillCard = memo(function RentalBillCard({
           </div>
 
           {/* Action buttons */}
-          {bill.rentalStatus !== 'closed' &&
+          {!isCancelled &&
+            bill.rentalStatus !== 'closed' &&
             bill.items.some((i) => i.status === 'active' && i.apiItemId) && (
               <button
                 onClick={() => onOpenReturnAll(bill)}
@@ -280,7 +305,7 @@ export const RentalBillCard = memo(function RentalBillCard({
               </button>
             )}
 
-          {bill.rentalStatus !== 'closed' && allItemsReturned && (
+          {!isCancelled && bill.rentalStatus !== 'closed' && allItemsReturned && (
             <button
               onClick={() => onManualClose(bill)}
               disabled={actionLoading === `close-${bill.id}`}
@@ -297,30 +322,32 @@ export const RentalBillCard = memo(function RentalBillCard({
             </button>
           )}
 
-          <button
-            onClick={() => onToggleEdit(bill.id)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold transition-colors ${isEditing
-                ? 'bg-gray-200 text-gray-700'
-                : needsPayment
-                  ? 'bg-red-600 text-white hover:bg-red-700'
-                  : bill.rentalStatus === 'closed'
-                    ? 'bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200'
-                    : 'bg-blue-600 text-white hover:bg-blue-700'
-              }`}>
-            {isEditing ? (
-              <>
-                <X className="w-4 h-4" /> Close
-              </>
-            ) : needsPayment ? (
-              <>
-                <Banknote className="w-4 h-4" /> Settle
-              </>
-            ) : (
-              <>
-                <Edit className="w-4 h-4" /> Edit
-              </>
-            )}
-          </button>
+          {!isCancelled && (
+            <button
+              onClick={() => onToggleEdit(bill.id)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold transition-colors ${isEditing
+                  ? 'bg-gray-200 text-gray-700'
+                  : needsPayment
+                    ? 'bg-red-600 text-white hover:bg-red-700'
+                    : bill.rentalStatus === 'closed'
+                      ? 'bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}>
+              {isEditing ? (
+                <>
+                  <X className="w-4 h-4" /> Close
+                </>
+              ) : needsPayment ? (
+                <>
+                  <Banknote className="w-4 h-4" /> Settle
+                </>
+              ) : (
+                <>
+                  <Edit className="w-4 h-4" /> Edit
+                </>
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => onViewBill(bill)}
@@ -329,7 +356,7 @@ export const RentalBillCard = memo(function RentalBillCard({
             Invoice
           </button>
 
-          {isSuperUser && onCancelBill && bill.apiId && (
+          {isSuperUser && !isCancelled && onCancelBill && bill.apiId && (
             <button
               onClick={() => onCancelBill(bill)}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors"
@@ -354,7 +381,7 @@ export const RentalBillCard = memo(function RentalBillCard({
               <th className="px-4 py-2 text-right">Rate/Day</th>
               <th className="px-4 py-2 text-right">Total</th>
               <th className="px-4 py-2 text-center">Status</th>
-              {isEditing && (
+              {isEditing && !isCancelled && (
                 <th className="px-4 py-2 text-center">Action</th>
               )}
             </tr>
@@ -376,10 +403,13 @@ export const RentalBillCard = memo(function RentalBillCard({
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`w-2 h-2 rounded-full flex-shrink-0 ${item.status === 'returned'
-                            ? 'bg-green-500'
-                            : 'bg-blue-500'
-                          }`}
+                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                          isCancelled
+                            ? 'bg-red-400'
+                            : item.status === 'returned'
+                              ? 'bg-green-500'
+                              : 'bg-blue-500'
+                        }`}
                       />
                       <span className="font-medium text-[#1a1a2e]">
                         {item.product.name}
@@ -418,7 +448,11 @@ export const RentalBillCard = memo(function RentalBillCard({
                     {formatPrice(lineTotal)}
                   </td>
                   <td className="px-4 py-2.5 text-center text-xs">
-                    {item.status === 'returned' ? (
+                    {isCancelled ? (
+                      <span className="text-red-600 font-medium">
+                        Cancelled
+                      </span>
+                    ) : item.status === 'returned' ? (
                       <span className="text-green-600 font-medium">
                         Returned
                       </span>
@@ -428,7 +462,7 @@ export const RentalBillCard = memo(function RentalBillCard({
                       </span>
                     )}
                   </td>
-                  {isEditing && (
+                  {isEditing && !isCancelled && (
                     <td className="px-4 py-2.5 text-center">
                       {item.status === 'active' && (
                         <button
@@ -449,7 +483,7 @@ export const RentalBillCard = memo(function RentalBillCard({
 
       {/* Edit Controls */}
       <AnimatePresence>
-        {isEditing && (
+        {isEditing && !isCancelled && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}

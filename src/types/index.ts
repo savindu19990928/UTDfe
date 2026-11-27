@@ -145,14 +145,15 @@ export type RentalFine = {
   created_at?: string;
 };
 
-export type RentalBillStatus = 'open' | 'partially_closed' | 'closed';
+export type RentalBillStatus = 'open' | 'partially_closed' | 'closed' | 'cancelled';
 
 export type ApiRentalStatus =
   'active' |
   'returned' |
   'overdue' |
   'unpaid' |
-  'closed';
+  'closed' |
+  'cancelled';
 
 export type PaginatedResponse<T> = {
   count: number;
@@ -187,6 +188,7 @@ export type Bill = {
   isDrivingLicenceTaken?: boolean;
   rentalStatus?: RentalBillStatus;
   apiStatus?: ApiRentalStatus;
+  isCancelled?: boolean;
   hasRefunded?: boolean;
 };
 

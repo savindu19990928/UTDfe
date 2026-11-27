@@ -17,6 +17,7 @@ import { formatPrice } from '../../utils/format';
 import { clearCache } from '../../utils/apiCache';
 import { ApiRentalStatus, Bill } from '../../types';
 import { Pagination } from '../Pagination';
+import { isRentalBillCancelled } from '../RentalBillCard';
 
 type Tab = 'sales' | 'rentals';
 type RentalFilter = 'all' | ApiRentalStatus;
@@ -27,7 +28,8 @@ const RENTAL_FILTERS: {value: RentalFilter;label: string;}[] = [
 { value: 'returned', label: 'Returned' },
 { value: 'overdue', label: 'Overdue' },
 { value: 'unpaid', label: 'Unpaid' },
-{ value: 'closed', label: 'Closed' }];
+{ value: 'closed', label: 'Closed' },
+{ value: 'cancelled', label: 'Cancelled' }];
 
 
 const RENTAL_STAT_KEYS: Record<RentalFilter, keyof RentalStats> = {
@@ -36,7 +38,8 @@ const RENTAL_STAT_KEYS: Record<RentalFilter, keyof RentalStats> = {
   returned: 'returned',
   overdue: 'overdue',
   unpaid: 'unpaid',
-  closed: 'closed'
+  closed: 'closed',
+  cancelled: 'cancelled'
 };
 
 const RENTAL_STATUS_LABELS: Record<ApiRentalStatus, string> = {
@@ -44,7 +47,8 @@ const RENTAL_STATUS_LABELS: Record<ApiRentalStatus, string> = {
   returned: 'Returned',
   overdue: 'Overdue',
   unpaid: 'Unpaid',
-  closed: 'Closed'
+  closed: 'Closed',
+  cancelled: 'Cancelled'
 };
 
 export function BillManagement({
@@ -225,44 +229,55 @@ export function BillManagement({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {bills.map((b) =>
-            <tr key={b.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-mono font-bold text-[#1a1a2e]">
-                    {b.id}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{b.customer.name}</td>
-                  <td className="px-4 py-3 text-gray-500">{b.date}</td>
-                  {tab === 'rentals' &&
-              <td className="px-4 py-3">
-                      <span className="inline-flex px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-bold">
-                        {b.apiStatus ? RENTAL_STATUS_LABELS[b.apiStatus] : 'Open'}
-                      </span>
+              {bills.map((b) => {
+                const cancelled = tab === 'rentals' && isRentalBillCancelled(b);
+                return (
+                  <tr key={b.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 font-mono font-bold text-[#1a1a2e]">
+                      {b.id}
                     </td>
-              }
-                  <td className="px-4 py-3 text-right font-medium">
-                    {formatPrice(b.total)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                    onClick={() => onViewBill(b)}
-                    className="p-2 text-gray-500 hover:text-[#2d4059] hover:bg-gray-100 rounded-lg"
-                    title="View">
-                    
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      {tab === 'rentals' && (
+                    <td className="px-4 py-3 text-gray-600">{b.customer.name}</td>
+                    <td className="px-4 py-3 text-gray-500">{b.date}</td>
+                    {tab === 'rentals' && (
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${
+                            cancelled
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-gray-100 text-gray-700'
+                          }`}>
+                          {cancelled
+                            ? 'Cancelled'
+                            : b.apiStatus
+                              ? RENTAL_STATUS_LABELS[b.apiStatus]
+                              : 'Open'}
+                        </span>
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right font-medium">
+                      {formatPrice(b.total)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
                         <button
-                          onClick={() => setConfirmBill(b)}
-                          className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
-                          title="Cancel bill">
-                          <Ban className="w-4 h-4" />
+                          onClick={() => onViewBill(b)}
+                          className="p-2 text-gray-500 hover:text-[#2d4059] hover:bg-gray-100 rounded-lg"
+                          title="View">
+                          <Eye className="w-4 h-4" />
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-            )}
+                        {tab === 'rentals' && !cancelled && (
+                          <button
+                            onClick={() => setConfirmBill(b)}
+                            className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                            title="Cancel bill">
+                            <Ban className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         }
