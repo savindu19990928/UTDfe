@@ -13,7 +13,8 @@ import {
   AlertTriangle,
   Gauge,
   UserCircle,
-  KeyRound
+  KeyRound,
+  Wrench
 } from
   'lucide-react';
 import { useCart } from '../hooks/useCart';
@@ -21,6 +22,7 @@ import { getUsername } from '../utils/auth';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ADMIN_SECTIONS, AdminSection } from './management/adminSections';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { SystemSettingsModal } from './SystemSettingsModal';
 const LOGO_URL = "./WhatsApp_Image_2025-12-13_at_2.34.53_PM.jpg";
 
 interface HeaderProps {
@@ -69,6 +71,7 @@ export function Header({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [isSystemSettingsOpen, setIsSystemSettingsOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const username = getUsername();
 
@@ -224,6 +227,20 @@ export function Header({
                 }
               </button>
             }
+
+            <button
+              type="button"
+              onClick={() => setIsSystemSettingsOpen(true)}
+              className={`relative p-2 transition-colors ${
+                isSystemSettingsOpen
+                  ? 'text-[#f5a623]'
+                  : 'text-gray-300 hover:text-[#f5a623]'
+              }`}
+              aria-label="System Settings"
+              title="System Settings">
+
+              <Wrench className="h-6 w-6" />
+            </button>
 
             {isSuperUser &&
               <button
@@ -388,6 +405,10 @@ export function Header({
       isOpen={isChangePasswordOpen}
       username={username}
       onClose={() => setIsChangePasswordOpen(false)}
+    />
+    <SystemSettingsModal
+      isOpen={isSystemSettingsOpen}
+      onClose={() => setIsSystemSettingsOpen(false)}
     />
     </>
   );

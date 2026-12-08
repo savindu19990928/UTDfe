@@ -38,7 +38,7 @@ export function PrintErrorModal({
                     Print Error
                   </h3>
                   <p className="text-xs text-red-600 font-medium">
-                    Failed to print rental bill
+                    Failed to print bill
                   </p>
                 </div>
               </div>

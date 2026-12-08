@@ -37,48 +37,77 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
+interface SilentPrintOptions {
+  deviceName?: string;
+  isThermal80mm?: boolean;
+}
+
+type ExtendedPrinterInfo = Electron.PrinterInfo & {
+  isDefault?: boolean;
+  status?: number;
+};
+
 async function executeSilentPrint(
-  webContents: Electron.WebContents
+  webContents: Electron.WebContents,
+  options?: SilentPrintOptions
 ): Promise<{ success: boolean; error?: string }> {
+  const requestedDeviceName =
+    options?.deviceName && options.deviceName !== "auto"
+      ? options.deviceName
+      : undefined;
+
   try {
     if (typeof webContents.getPrintersAsync === "function") {
-      const printers: any[] = await webContents.getPrintersAsync();
+      const printers: ExtendedPrinterInfo[] = await webContents.getPrintersAsync();
       if (!printers || printers.length === 0) {
         return {
           success: false,
           error: "No printer found. Please connect or configure a printer."
         };
       }
-      const defaultPrinter = printers.find((p: any) => p.isDefault);
-      if (defaultPrinter && typeof defaultPrinter.status === "number") {
-        if ((defaultPrinter.status & 0x00000080) !== 0) {
+
+      let targetPrinter: ExtendedPrinterInfo | undefined;
+      if (requestedDeviceName) {
+        targetPrinter = printers.find((p) => p.name === requestedDeviceName);
+        if (!targetPrinter) {
           return {
             success: false,
-            error: `Printer "${defaultPrinter.displayName || defaultPrinter.name}" is offline. Please check the printer connection.`
+            error: `Selected printer "${requestedDeviceName}" was not found. Please check System Settings or printer connection.`
           };
         }
-        if ((defaultPrinter.status & 0x00000010) !== 0) {
+      } else {
+        targetPrinter = printers.find((p) => p.isDefault);
+      }
+
+      if (targetPrinter && typeof targetPrinter.status === "number") {
+        if ((targetPrinter.status & 0x00000080) !== 0) {
           return {
             success: false,
-            error: `Printer "${defaultPrinter.displayName || defaultPrinter.name}" is out of paper.`
+            error: `Printer "${targetPrinter.displayName || targetPrinter.name}" is offline. Please check the printer connection.`
           };
         }
-        if ((defaultPrinter.status & 0x00000008) !== 0) {
+        if ((targetPrinter.status & 0x00000010) !== 0) {
           return {
             success: false,
-            error: `Printer "${defaultPrinter.displayName || defaultPrinter.name}" has a paper jam.`
+            error: `Printer "${targetPrinter.displayName || targetPrinter.name}" is out of paper.`
           };
         }
-        if ((defaultPrinter.status & 0x00000001) !== 0) {
+        if ((targetPrinter.status & 0x00000008) !== 0) {
           return {
             success: false,
-            error: `Printer "${defaultPrinter.displayName || defaultPrinter.name}" is paused.`
+            error: `Printer "${targetPrinter.displayName || targetPrinter.name}" has a paper jam.`
           };
         }
-        if ((defaultPrinter.status & (0x00000002 | 0x00001000 | 0x00100000)) !== 0) {
+        if ((targetPrinter.status & 0x00000001) !== 0) {
           return {
             success: false,
-            error: `Printer "${defaultPrinter.displayName || defaultPrinter.name}" reported an error. Please check the printer.`
+            error: `Printer "${targetPrinter.displayName || targetPrinter.name}" is paused.`
+          };
+        }
+        if ((targetPrinter.status & (0x00000002 | 0x00001000 | 0x00100000)) !== 0) {
+          return {
+            success: false,
+            error: `Printer "${targetPrinter.displayName || targetPrinter.name}" reported an error. Please check the printer.`
           };
         }
       }
@@ -104,8 +133,20 @@ async function executeSilentPrint(
     }, 15000);
 
     try {
+      const printOptions: Electron.WebContentsPrintOptions = {
+        silent: true,
+        printBackground: true
+      };
+      if (requestedDeviceName) {
+        printOptions.deviceName = requestedDeviceName;
+      }
+      if (options?.isThermal80mm) {
+        printOptions.margins = { marginType: "none" };
+        printOptions.color = false;
+      }
+
       webContents.print(
-        { silent: true, printBackground: true },
+        printOptions,
         (success, failureReason) => {
           if (!success) {
             const errorMsg =
@@ -120,9 +161,11 @@ async function executeSilentPrint(
           }
         }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       const errorMsg =
-        err?.message || "Failed to print. Please check your printer connection.";
+        err instanceof Error
+          ? err.message
+          : "Failed to print. Please check your printer connection.";
       console.error("Silent print error:", errorMsg);
       done({
         success: false,
@@ -132,7 +175,26 @@ async function executeSilentPrint(
   });
 }
 
-ipcMain.handle("print-silent", async (event) => {
+ipcMain.handle("get-printers", async (event) => {
+  try {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || typeof win.webContents.getPrintersAsync !== "function") {
+      return [];
+    }
+    const printers: ExtendedPrinterInfo[] = await win.webContents.getPrintersAsync();
+    return (printers || []).map((p) => ({
+      name: String(p.name || ""),
+      displayName: String(p.displayName || p.name || ""),
+      isDefault: Boolean(p.isDefault),
+      status: typeof p.status === "number" ? p.status : 0
+    }));
+  } catch (err) {
+    console.warn("Failed to list printers:", err);
+    return [];
+  }
+});
+
+ipcMain.handle("print-silent", async (event, options?: SilentPrintOptions) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) {
     return {
@@ -140,16 +202,16 @@ ipcMain.handle("print-silent", async (event) => {
       error: "Print window is not available."
     };
   }
-  return await executeSilentPrint(win.webContents);
+  return await executeSilentPrint(win.webContents, options);
 });
 
-ipcMain.on("print-silent", async (event) => {
+ipcMain.on("print-silent", async (event, options?: SilentPrintOptions) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) {
     event.sender.send("print-silent-error", "Print window is not available.");
     return;
   }
-  const result = await executeSilentPrint(win.webContents);
+  const result = await executeSilentPrint(win.webContents, options);
   if (!result.success) {
     event.sender.send(
       "print-silent-error",

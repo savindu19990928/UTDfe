@@ -39,7 +39,7 @@ export function BillPrintLayer({ bill, onDone, onError }: BillPrintLayerProps) {
     window.addEventListener('afterprint', finish);
     // Give the template a frame to lay out (and the logo a chance to load)
     const printTimer = window.setTimeout(async () => {
-      const result = await triggerSilentPrint();
+      const result = await triggerSilentPrint({ billType: 'rental' });
       if (!result.success) {
         onErrorRef.current?.(
           result.error ||

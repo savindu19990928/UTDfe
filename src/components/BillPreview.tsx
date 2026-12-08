@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bill } from '../types';
-import { Printer, ArrowLeft, CheckCircle } from 'lucide-react';
+import { Printer, ArrowLeft, CheckCircle, Wrench } from 'lucide-react';
 import { formatPercent, formatPrice, formatQuantity } from '../utils/format';
 import { useRentalConditions } from '../hooks/useRentalConditions';
-import { triggerSilentPrint } from '../utils/print';
+import { applyPrintPageMode, triggerSilentPrint } from '../utils/print';
+import { usePrintSettings } from '../utils/printSettings';
 import { PrintErrorModal } from './PrintErrorModal';
+import { SystemSettingsModal } from './SystemSettingsModal';
 const LOGO_URL = "./WhatsApp_Image_2025-12-13_at_2.34.53_PM.jpg";
 
 interface BillPreviewProps {
@@ -22,25 +24,39 @@ export function BillPreview({
   onAutoPrintDone
 }: BillPreviewProps) {
   const [printError, setPrintError] = useState<string | null>(null);
+  const [isSystemSettingsOpen, setIsSystemSettingsOpen] = useState(false);
   const autoPrintedBillIdRef = useRef<string | null>(null);
   const onAutoPrintDoneRef = useRef(onAutoPrintDone);
   onAutoPrintDoneRef.current = onAutoPrintDone;
 
+  const { settings } = usePrintSettings();
+
+  const isRental =
+    bill.items.some((item) => item.type === 'rent') ||
+    Boolean(bill.rentalStatus) ||
+    Boolean(bill.apiStatus);
+
+  const useThermal = !isRental && settings.useThermalForSale;
+
   const handlePrint = useCallback(async () => {
     setPrintError(null);
-    const result = await triggerSilentPrint();
+    const result = await triggerSilentPrint({
+      billType: isRental ? 'rental' : 'sale'
+    });
     if (!result.success) {
       setPrintError(
         result.error ||
           'Failed to print the bill. Please check your printer connection.'
       );
     }
-  }, []);
+  }, [isRental]);
 
-  const isRental =
-    bill.items.some((item) => item.type === 'rent') ||
-    Boolean(bill.rentalStatus) ||
-    Boolean(bill.apiStatus);
+  useEffect(() => {
+    applyPrintPageMode(useThermal ? 'thermal-80mm' : 'a4');
+    return () => {
+      applyPrintPageMode('a4');
+    };
+  }, [useThermal]);
 
   useEffect(() => {
     if (autoPrint && isRental && autoPrintedBillIdRef.current !== bill.id) {
@@ -53,8 +69,8 @@ export function BillPreview({
     }
   }, [autoPrint, isRental, bill.id, handlePrint]);
   return (
-    <div className="min-h-screen bg-gray-100 py-8 print:py-0 print:bg-white px-4 sm:px-6 lg:px-8">
-      <div className="max-w-[8.5in] mx-auto mb-6 flex justify-between items-center no-print">
+    <div className="min-h-screen bg-gray-100 py-8 print:py-0 print:bg-white px-4 sm:px-6 lg:px-8 print:px-0">
+      <div className="max-w-[8.5in] mx-auto mb-6 flex flex-wrap justify-between items-center gap-3 no-print">
         <button
           onClick={onBack}
           className="flex items-center text-gray-600 hover:text-[#1a1a2e] transition-colors font-medium">
@@ -62,7 +78,22 @@ export function BillPreview({
           <ArrowLeft className="w-4 h-4 mr-2" />
           Back
         </button>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {!isRental && (
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-gray-200 text-gray-600">
+              {useThermal ? '80mm Thermal' : 'A4 Format'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsSystemSettingsOpen(true)}
+            className="flex items-center px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 font-medium shadow-sm transition-colors"
+            title="System Settings"
+            aria-label="System Settings">
+            
+            <Wrench className="w-4 h-4 mr-2 text-[#1a1a2e]" />
+            System Settings
+          </button>
           <button
             onClick={onNewOrder}
             className="flex items-center px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 font-medium shadow-sm transition-colors">
@@ -75,26 +106,37 @@ export function BillPreview({
             className="flex items-center px-4 py-2 bg-[#1a1a2e] text-white rounded-lg hover:bg-[#2d4059] font-medium shadow-sm transition-colors">
             
             <Printer className="w-4 h-4 mr-2" />
-            Print Invoice
+            {useThermal ? 'Print Receipt' : 'Print Invoice'}
           </button>
         </div>
       </div>
 
       <div
         id="print-area"
-        className="max-w-[8.5in] mx-auto bg-white shadow-lg no-print-shadow min-h-[11in] print:min-h-0 print:h-auto relative">
+        className={
+          useThermal
+            ? 'w-[80mm] max-w-[80mm] mx-auto bg-white shadow-lg no-print-shadow relative thermal-80mm-print'
+            : 'max-w-[8.5in] mx-auto bg-white shadow-lg no-print-shadow min-h-[11in] print:min-h-0 print:h-auto relative'
+        }>
         
-        {isRental ?
-        <RentalBillTemplate bill={bill} /> :
-
-        <SaleBillTemplate bill={bill} />
-        }
+        {isRental ? (
+          <RentalBillTemplate bill={bill} />
+        ) : useThermal ? (
+          <ThermalSaleBillTemplate bill={bill} />
+        ) : (
+          <SaleBillTemplate bill={bill} />
+        )}
       </div>
 
       <PrintErrorModal
         error={printError}
         onClose={() => setPrintError(null)}
         onRetry={handlePrint}
+      />
+
+      <SystemSettingsModal
+        isOpen={isSystemSettingsOpen}
+        onClose={() => setIsSystemSettingsOpen(false)}
       />
     </div>);
 
@@ -686,4 +728,157 @@ export function SaleBillTemplate({ bill }: {bill: Bill;}) {
       </div>
     </div>);
 
+}
+
+export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
+  const paymentLabel =
+    bill.paymentMethod === 'card'
+      ? 'Card'
+      : bill.paymentMethod === 'bank_transfer' || bill.paymentMethod === 'transfer'
+      ? 'Bank Transfer'
+      : bill.paymentMethod === 'mixed'
+      ? 'Mixed'
+      : 'Cash';
+
+  const totalQty = bill.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const returnedQty = bill.items.reduce(
+    (sum, item) => sum + Number(item.returnedQuantity || 0),
+    0
+  );
+  const isFullyReturned = totalQty > 0 && returnedQty >= totalQty;
+  const printedTime = new Date().toLocaleString('en-GB');
+
+  return (
+    <div className="w-[80mm] max-w-[80mm] mx-auto px-3 py-3 text-black font-mono text-[11px] leading-snug bg-white">
+      {/* Store Header */}
+      <div className="text-center">
+        <img
+          src={LOGO_URL}
+          alt="Universal Tools"
+          className="h-10 w-auto mx-auto mb-1.5 object-contain grayscale"
+        />
+        <h1 className="text-sm font-extrabold uppercase tracking-wide text-black">
+          Universal Tool Depot
+        </h1>
+        <p className="text-[10px] text-black leading-tight mt-0.5">
+          No. 200 Old Kottawa Rd, Navinna, Maharagama
+        </p>
+        <p className="text-[10px] text-black leading-tight">
+          Tel: 011 4294 939 | Mob: 077 917 7134
+        </p>
+        <p className="text-[10px] text-black leading-tight">
+          universaltooldepot@gmail.com
+        </p>
+      </div>
+
+      {/* Receipt Title */}
+      <div className="border-t border-b border-dashed border-black py-1 my-2 text-center font-bold text-xs uppercase tracking-widest">
+        SALES RECEIPT
+      </div>
+
+      {/* Return Banner */}
+      {returnedQty > 0 && (
+        <div className="border-2 border-black py-1 px-2 my-1.5 text-center font-bold uppercase text-xs">
+          {isFullyReturned
+            ? 'RETURNED'
+            : `PART RETURNED (${returnedQty}/${totalQty})`}
+        </div>
+      )}
+
+      {/* Bill Metadata */}
+      <div className="space-y-0.5 text-[11px] mb-2">
+        <div className="flex justify-between gap-2">
+          <span>Invoice #:</span>
+          <span className="font-bold text-right break-all">{bill.id}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Date:</span>
+          <span className="font-semibold text-right">{bill.date}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Payment:</span>
+          <span className="font-bold text-right uppercase">{paymentLabel}</span>
+        </div>
+        {bill.customer?.name && (
+          <div className="flex justify-between gap-2">
+            <span>Customer:</span>
+            <span className="font-semibold text-right truncate max-w-[46mm]">
+              {bill.customer.name}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Items Header */}
+      <div className="flex justify-between border-t border-b border-dashed border-black py-1 font-bold text-[10px] uppercase tracking-wider">
+        <span>Item</span>
+        <span>Amount</span>
+      </div>
+
+      {/* Items List */}
+      <div>
+        {bill.items.map((item, index) => {
+          const unitPrice = item.product.salePrice;
+          const lineTotal = unitPrice * item.quantity;
+          return (
+            <div
+              key={index}
+              className="py-1.5 border-b border-dotted border-gray-400"
+            >
+              <p className="font-bold text-[11px] text-black break-words">
+                {item.product.name}
+              </p>
+              <div className="flex justify-between items-baseline gap-2 text-[10px] mt-0.5">
+                <span className="text-black">
+                  {formatQuantity(item.quantity, item.product.unit)} x{' '}
+                  {formatPrice(unitPrice)}
+                </span>
+                <span className="font-bold text-[11px] whitespace-nowrap">
+                  {formatPrice(lineTotal)}
+                </span>
+              </div>
+              {(item.returnedQuantity || 0) > 0 && (
+                <p className="text-[10px] font-bold uppercase mt-0.5">
+                  Returned: {item.returnedQuantity}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Totals */}
+      <div className="border-t border-dashed border-black pt-1.5 mt-1 space-y-1 text-[11px]">
+        <div className="flex justify-between">
+          <span>Subtotal</span>
+          <span className="font-semibold">{formatPrice(bill.subtotal)}</span>
+        </div>
+        {bill.discountAmount > 0 && (
+          <div className="flex justify-between">
+            <span>Discount ({formatPercent(bill.discount)}%)</span>
+            <span className="font-semibold">
+              -{formatPrice(bill.discountAmount)}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-between items-center text-sm font-extrabold border-t border-b border-black py-1.5 my-1.5">
+          <span>TOTAL</span>
+          <span>{formatPrice(bill.total)}</span>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="text-center pt-2 pb-4 space-y-1">
+        {returnedQty > 0 && (
+          <p className="text-[10px] font-bold uppercase">
+            {isFullyReturned
+              ? 'All items on this invoice have been returned.'
+              : `${returnedQty} of ${totalQty} items returned.`}
+          </p>
+        )}
+        <p className="font-bold text-[11px]">Thank you for your business!</p>
+        <p className="text-[9px] text-black">Printed: {printedTime}</p>
+      </div>
+    </div>
+  );
 }
