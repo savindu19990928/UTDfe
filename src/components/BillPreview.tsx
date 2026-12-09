@@ -41,7 +41,8 @@ export function BillPreview({
   const handlePrint = useCallback(async () => {
     setPrintError(null);
     const result = await triggerSilentPrint({
-      billType: isRental ? 'rental' : 'sale'
+      billType: isRental ? 'rental' : 'sale',
+      bill
     });
     if (!result.success) {
       setPrintError(
@@ -49,7 +50,7 @@ export function BillPreview({
           'Failed to print the bill. Please check your printer connection.'
       );
     }
-  }, [isRental]);
+  }, [isRental, bill]);
 
   useEffect(() => {
     applyPrintPageMode(useThermal ? 'thermal-80mm' : 'a4');
@@ -749,36 +750,36 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
   const printedTime = new Date().toLocaleString('en-GB');
 
   return (
-    <div className="w-[80mm] max-w-[80mm] mx-auto px-3 py-3 text-black font-mono text-[11px] leading-snug bg-white">
+    <div className="w-full px-[4mm] py-3 text-black font-sans text-[13px] leading-snug bg-white">
       {/* Store Header */}
       <div className="text-center">
         <img
           src={LOGO_URL}
           alt="Universal Tools"
-          className="h-10 w-auto mx-auto mb-1.5 object-contain grayscale"
+          className="h-12 w-auto mx-auto mb-1.5 object-contain"
         />
-        <h1 className="text-sm font-extrabold uppercase tracking-wide text-black">
+        <h1 className="text-base font-extrabold uppercase tracking-wide text-black">
           Universal Tool Depot
         </h1>
-        <p className="text-[10px] text-black leading-tight mt-0.5">
+        <p className="text-[12px] font-semibold text-black leading-snug mt-0.5">
           No. 200 Old Kottawa Rd, Navinna, Maharagama
         </p>
-        <p className="text-[10px] text-black leading-tight">
+        <p className="text-[12px] font-semibold text-black leading-snug">
           Tel: 011 4294 939 | Mob: 077 917 7134
         </p>
-        <p className="text-[10px] text-black leading-tight">
+        <p className="text-[12px] font-semibold text-black leading-snug">
           universaltooldepot@gmail.com
         </p>
       </div>
 
       {/* Receipt Title */}
-      <div className="border-t border-b border-dashed border-black py-1 my-2 text-center font-bold text-xs uppercase tracking-widest">
+      <div className="border-t-2 border-b-2 border-dashed border-black py-1.5 my-2 text-center font-extrabold text-[13px] uppercase tracking-widest">
         SALES RECEIPT
       </div>
 
       {/* Return Banner */}
       {returnedQty > 0 && (
-        <div className="border-2 border-black py-1 px-2 my-1.5 text-center font-bold uppercase text-xs">
+        <div className="border-2 border-black py-1 px-2 my-1.5 text-center font-extrabold uppercase text-[13px]">
           {isFullyReturned
             ? 'RETURNED'
             : `PART RETURNED (${returnedQty}/${totalQty})`}
@@ -786,14 +787,14 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
       )}
 
       {/* Bill Metadata */}
-      <div className="space-y-0.5 text-[11px] mb-2">
+      <div className="space-y-1 text-[12px] mb-2 font-semibold">
         <div className="flex justify-between gap-2">
           <span>Invoice #:</span>
           <span className="font-bold text-right break-all">{bill.id}</span>
         </div>
         <div className="flex justify-between gap-2">
           <span>Date:</span>
-          <span className="font-semibold text-right">{bill.date}</span>
+          <span className="font-bold text-right">{bill.date}</span>
         </div>
         <div className="flex justify-between gap-2">
           <span>Payment:</span>
@@ -802,7 +803,7 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
         {bill.customer?.name && (
           <div className="flex justify-between gap-2">
             <span>Customer:</span>
-            <span className="font-semibold text-right truncate max-w-[46mm]">
+            <span className="font-bold text-right break-words max-w-[42mm]">
               {bill.customer.name}
             </span>
           </div>
@@ -810,7 +811,7 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
       </div>
 
       {/* Items Header */}
-      <div className="flex justify-between border-t border-b border-dashed border-black py-1 font-bold text-[10px] uppercase tracking-wider">
+      <div className="flex justify-between border-t-2 border-b-2 border-dashed border-black py-1.5 font-extrabold text-[12px] uppercase tracking-wider">
         <span>Item</span>
         <span>Amount</span>
       </div>
@@ -823,22 +824,22 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
           return (
             <div
               key={index}
-              className="py-1.5 border-b border-dotted border-gray-400"
+              className="py-1.5 border-b border-dashed border-black"
             >
-              <p className="font-bold text-[11px] text-black break-words">
+              <p className="font-bold text-[13px] text-black break-words">
                 {item.product.name}
               </p>
-              <div className="flex justify-between items-baseline gap-2 text-[10px] mt-0.5">
+              <div className="flex justify-between items-baseline gap-2 text-[12px] font-semibold mt-0.5">
                 <span className="text-black">
                   {formatQuantity(item.quantity, item.product.unit)} x{' '}
                   {formatPrice(unitPrice)}
                 </span>
-                <span className="font-bold text-[11px] whitespace-nowrap">
+                <span className="font-bold text-[13px] whitespace-nowrap">
                   {formatPrice(lineTotal)}
                 </span>
               </div>
               {(item.returnedQuantity || 0) > 0 && (
-                <p className="text-[10px] font-bold uppercase mt-0.5">
+                <p className="text-[12px] font-bold uppercase mt-0.5">
                   Returned: {item.returnedQuantity}
                 </p>
               )}
@@ -848,20 +849,20 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
       </div>
 
       {/* Totals */}
-      <div className="border-t border-dashed border-black pt-1.5 mt-1 space-y-1 text-[11px]">
-        <div className="flex justify-between">
+      <div className="border-t-2 border-dashed border-black pt-2 mt-1 space-y-1 text-[13px]">
+        <div className="flex justify-between font-semibold">
           <span>Subtotal</span>
-          <span className="font-semibold">{formatPrice(bill.subtotal)}</span>
+          <span className="font-bold">{formatPrice(bill.subtotal)}</span>
         </div>
         {bill.discountAmount > 0 && (
-          <div className="flex justify-between">
+          <div className="flex justify-between font-semibold">
             <span>Discount ({formatPercent(bill.discount)}%)</span>
-            <span className="font-semibold">
+            <span className="font-bold">
               -{formatPrice(bill.discountAmount)}
             </span>
           </div>
         )}
-        <div className="flex justify-between items-center text-sm font-extrabold border-t border-b border-black py-1.5 my-1.5">
+        <div className="flex justify-between items-center text-[15px] font-extrabold border-t-2 border-b-2 border-black py-1.5 my-1.5">
           <span>TOTAL</span>
           <span>{formatPrice(bill.total)}</span>
         </div>
@@ -870,14 +871,14 @@ export function ThermalSaleBillTemplate({ bill }: { bill: Bill }) {
       {/* Footer */}
       <div className="text-center pt-2 pb-4 space-y-1">
         {returnedQty > 0 && (
-          <p className="text-[10px] font-bold uppercase">
+          <p className="text-[12px] font-bold uppercase">
             {isFullyReturned
               ? 'All items on this invoice have been returned.'
               : `${returnedQty} of ${totalQty} items returned.`}
           </p>
         )}
-        <p className="font-bold text-[11px]">Thank you for your business!</p>
-        <p className="text-[9px] text-black">Printed: {printedTime}</p>
+        <p className="font-bold text-[13px]">Thank you for your business!</p>
+        <p className="text-[11px] font-semibold text-black">Printed: {printedTime}</p>
       </div>
     </div>
   );

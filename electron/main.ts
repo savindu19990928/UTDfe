@@ -1,6 +1,13 @@
 import { app, BrowserWindow, Menu, ipcMain } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  EscPosBillPayload,
+  buildSaleReceiptEscPos,
+  getWindowsPrinterDetails,
+  isLikelyEscPosPrinter,
+  printRawToWindowsPrinter
+} from "./escpos.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,6 +47,10 @@ app.on("window-all-closed", () => {
 interface SilentPrintOptions {
   deviceName?: string;
   isThermal80mm?: boolean;
+  pageWidthMicrons?: number;
+  pageHeightMicrons?: number;
+  thermalPrintMode?: "auto" | "escpos" | "driver";
+  escPosBill?: EscPosBillPayload;
 }
 
 type ExtendedPrinterInfo = Electron.PrinterInfo & {
@@ -56,10 +67,16 @@ async function executeSilentPrint(
       ? options.deviceName
       : undefined;
 
+  let resolvedPrinterName = requestedDeviceName;
+  let resolvedDriverName = "";
+
   try {
+    const winDetails =
+      process.platform === "win32" ? await getWindowsPrinterDetails() : [];
+
     if (typeof webContents.getPrintersAsync === "function") {
       const printers: ExtendedPrinterInfo[] = await webContents.getPrintersAsync();
-      if (!printers || printers.length === 0) {
+      if ((!printers || printers.length === 0) && winDetails.length === 0) {
         return {
           success: false,
           error: "No printer found. Please connect or configure a printer."
@@ -69,14 +86,22 @@ async function executeSilentPrint(
       let targetPrinter: ExtendedPrinterInfo | undefined;
       if (requestedDeviceName) {
         targetPrinter = printers.find((p) => p.name === requestedDeviceName);
-        if (!targetPrinter) {
+        const winMatch = winDetails.find((w) => w.name === requestedDeviceName);
+        if (!targetPrinter && !winMatch) {
           return {
             success: false,
             error: `Selected printer "${requestedDeviceName}" was not found. Please check System Settings or printer connection.`
           };
         }
+        resolvedPrinterName = winMatch?.name || targetPrinter?.name || requestedDeviceName;
+        resolvedDriverName = winMatch?.driverName || "";
       } else {
-        targetPrinter = printers.find((p) => p.isDefault);
+        const defaultWin = winDetails.find((w) => w.isDefault);
+        targetPrinter =
+          printers.find((p) => p.isDefault) ||
+          (defaultWin ? printers.find((p) => p.name === defaultWin.name) : undefined);
+        resolvedPrinterName = defaultWin?.name || targetPrinter?.name;
+        resolvedDriverName = defaultWin?.driverName || "";
       }
 
       if (targetPrinter && typeof targetPrinter.status === "number") {
@@ -116,6 +141,25 @@ async function executeSilentPrint(
     console.warn("Could not query printers:", err);
   }
 
+  const mode = options?.thermalPrintMode || "auto";
+  const shouldUseEscPos =
+    Boolean(options?.isThermal80mm && options?.escPosBill) &&
+    (mode === "escpos" ||
+      (mode === "auto" &&
+        isLikelyEscPosPrinter(resolvedPrinterName, resolvedDriverName)));
+
+  if (shouldUseEscPos && options?.escPosBill) {
+    if (!resolvedPrinterName) {
+      return {
+        success: false,
+        error:
+          "No default printer found. Please select your ESC/POS printer in System Settings."
+      };
+    }
+    const rawBuffer = buildSaleReceiptEscPos(options.escPosBill);
+    return await printRawToWindowsPrinter(resolvedPrinterName, rawBuffer);
+  }
+
   return new Promise((resolve) => {
     let settled = false;
     const done = (result: { success: boolean; error?: string }) => {
@@ -142,7 +186,18 @@ async function executeSilentPrint(
       }
       if (options?.isThermal80mm) {
         printOptions.margins = { marginType: "none" };
-        printOptions.color = false;
+        printOptions.pageSize = {
+          width:
+            typeof options.pageWidthMicrons === "number" &&
+            options.pageWidthMicrons > 0
+              ? Math.round(options.pageWidthMicrons)
+              : 80000,
+          height:
+            typeof options.pageHeightMicrons === "number" &&
+            options.pageHeightMicrons > 0
+              ? Math.round(options.pageHeightMicrons)
+              : 200000
+        };
       }
 
       webContents.print(
@@ -177,20 +232,44 @@ async function executeSilentPrint(
 
 ipcMain.handle("get-printers", async (event) => {
   try {
+    const winDetails =
+      process.platform === "win32" ? await getWindowsPrinterDetails() : [];
+    const winByName = new Map(winDetails.map((w) => [w.name, w]));
+
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win || typeof win.webContents.getPrintersAsync !== "function") {
-      return [];
+    if (win && typeof win.webContents.getPrintersAsync === "function") {
+      const printers: ExtendedPrinterInfo[] = await win.webContents.getPrintersAsync();
+      if (printers && printers.length > 0) {
+        return printers.map((p) => {
+          const name = String(p.name || "");
+          const match = winByName.get(name);
+          return {
+            name,
+            displayName: String(p.displayName || name),
+            driverName: match?.driverName || "",
+            isDefault: Boolean(p.isDefault || match?.isDefault),
+            status: typeof p.status === "number" ? p.status : match?.status || 0
+          };
+        });
+      }
     }
-    const printers: ExtendedPrinterInfo[] = await win.webContents.getPrintersAsync();
-    return (printers || []).map((p) => ({
-      name: String(p.name || ""),
-      displayName: String(p.displayName || p.name || ""),
-      isDefault: Boolean(p.isDefault),
-      status: typeof p.status === "number" ? p.status : 0
+    return winDetails.map((w) => ({
+      name: w.name,
+      displayName: w.name,
+      driverName: w.driverName,
+      isDefault: w.isDefault,
+      status: w.status
     }));
   } catch (err) {
     console.warn("Failed to list printers:", err);
-    return [];
+    const winDetails = await getWindowsPrinterDetails();
+    return winDetails.map((w) => ({
+      name: w.name,
+      displayName: w.name,
+      driverName: w.driverName,
+      isDefault: w.isDefault,
+      status: w.status
+    }));
   }
 });
 

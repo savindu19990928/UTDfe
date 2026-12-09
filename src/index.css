@@ -195,14 +195,29 @@
   }
 
   /* 80mm thermal receipt overrides */
-  body.print-thermal-80mm #print-area,
-  #print-area.thermal-80mm-print {
+  html:has(body.print-thermal-80mm),
+  body.print-thermal-80mm,
+  body.print-thermal-80mm > #root,
+  body.print-thermal-80mm > #root > * {
     width: 80mm !important;
     max-width: 80mm !important;
     min-height: 0 !important;
     height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: white !important;
+  }
+
+  body.print-thermal-80mm #print-area,
+  #print-area.thermal-80mm-print {
+    width: 74mm !important;
+    max-width: 74mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000000 !important;
+    -webkit-font-smoothing: none !important;
   }
 
   /* Auto-print layer: hide the live app so only the receipt prints */

@@ -12,6 +12,7 @@ import {
   DEFAULT_PRINT_SETTINGS,
   PrintSettings,
   SystemPrinterInfo,
+  ThermalPrintMode,
   getAvailablePrinters,
   getPrintSettings,
   usePrintSettings
@@ -162,6 +163,38 @@ export function SystemSettingsModal({
                 />
               </button>
             </div>
+
+            {draft.useThermalForSale && (
+              <div className="mt-4 pt-3.5 border-t border-gray-200 space-y-1.5">
+                <label
+                  htmlFor="thermal-print-mode-select"
+                  className="text-xs font-bold uppercase tracking-wider text-gray-600 block"
+                >
+                  Thermal Print Engine
+                </label>
+                <select
+                  id="thermal-print-mode-select"
+                  value={draft.thermalPrintMode}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      thermalPrintMode: e.target.value as ThermalPrintMode
+                    }))
+                  }
+                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-medium text-[#1a1a2e] focus:outline-none focus:ring-2 focus:ring-[#f5a623] focus:border-[#f5a623]"
+                >
+                  <option value="auto">
+                    Auto (ESC/POS Raw for thermal / Generic Text)
+                  </option>
+                  <option value="escpos">
+                    ESC/POS Raw (Direct ESC/POS commands)
+                  </option>
+                  <option value="driver">
+                    Windows Driver (HTML / Graphics)
+                  </option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Printer Selection */}
@@ -222,6 +255,7 @@ export function SystemSettingsModal({
                   <option key={p.name} value={p.name}>
                     {p.displayName}
                     {p.isDefault ? ' (Default)' : ''}
+                    {p.driverName ? ` — ${p.driverName}` : ''}
                   </option>
                 ))}
               </select>
@@ -256,6 +290,7 @@ export function SystemSettingsModal({
                   <option key={p.name} value={p.name}>
                     {p.displayName}
                     {p.isDefault ? ' (Default)' : ''}
+                    {p.driverName ? ` — ${p.driverName}` : ''}
                   </option>
                 ))}
               </select>

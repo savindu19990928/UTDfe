@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
+export type ThermalPrintMode = 'auto' | 'escpos' | 'driver';
+
 export interface PrintSettings {
   useThermalForSale: boolean;
+  thermalPrintMode: ThermalPrintMode;
   salePrinter: string;
   rentalPrinter: string;
 }
@@ -9,12 +12,14 @@ export interface PrintSettings {
 export interface SystemPrinterInfo {
   name: string;
   displayName: string;
+  driverName?: string;
   isDefault: boolean;
   status: number;
 }
 
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   useThermalForSale: true,
+  thermalPrintMode: 'auto',
   salePrinter: 'auto',
   rentalPrinter: 'auto'
 };
@@ -27,11 +32,16 @@ function normalizePrintSettings(raw: unknown): PrintSettings {
     return { ...DEFAULT_PRINT_SETTINGS };
   }
   const obj = raw as Record<string, unknown>;
+  const mode = obj.thermalPrintMode;
   return {
     useThermalForSale:
       typeof obj.useThermalForSale === 'boolean'
         ? obj.useThermalForSale
         : DEFAULT_PRINT_SETTINGS.useThermalForSale,
+    thermalPrintMode:
+      mode === 'auto' || mode === 'escpos' || mode === 'driver'
+        ? mode
+        : DEFAULT_PRINT_SETTINGS.thermalPrintMode,
     salePrinter:
       typeof obj.salePrinter === 'string' && obj.salePrinter.trim().length > 0
         ? obj.salePrinter
