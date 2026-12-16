@@ -60,7 +60,7 @@ export function BillPreview({
   }, [useThermal]);
 
   useEffect(() => {
-    if (autoPrint && isRental && autoPrintedBillIdRef.current !== bill.id) {
+    if (autoPrint && autoPrintedBillIdRef.current !== bill.id) {
       const printTimer = setTimeout(() => {
         autoPrintedBillIdRef.current = bill.id;
         onAutoPrintDoneRef.current?.();
@@ -68,7 +68,7 @@ export function BillPreview({
       }, 500);
       return () => clearTimeout(printTimer);
     }
-  }, [autoPrint, isRental, bill.id, handlePrint]);
+  }, [autoPrint, bill.id, handlePrint]);
   return (
     <div className="min-h-screen bg-gray-100 py-8 print:py-0 print:bg-white px-4 sm:px-6 lg:px-8 print:px-0">
       <div className="max-w-[8.5in] mx-auto mb-6 flex flex-wrap justify-between items-center gap-3 no-print">

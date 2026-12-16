@@ -62,12 +62,7 @@ function MainContent({ superUser, onLogoutProp }: { superUser: boolean; onLogout
     clearCart();
     setBills((prev) => [bill, ...prev]);
     setCurrentBill(bill);
-    const isRental = bill.items.some((item) => item.type === 'rent');
-    if (isRental) {
-      setAutoPrintBillId(bill.id);
-    } else {
-      setAutoPrintBillId(null);
-    }
+    setAutoPrintBillId(bill.id);
     setCurrentPage('bill');
     window.scrollTo(0, 0);
   };
