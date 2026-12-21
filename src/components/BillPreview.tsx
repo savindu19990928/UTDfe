@@ -7,6 +7,9 @@ import { applyPrintPageMode, triggerSilentPrint } from '../utils/print';
 import { usePrintSettings } from '../utils/printSettings';
 import { PrintErrorModal } from './PrintErrorModal';
 import { SystemSettingsModal } from './SystemSettingsModal';
+import { API_URL } from '../utils/config';
+import { getAuthHeaders } from '../utils/auth';
+import { mapApiRental } from '../hooks/useRentals';
 const LOGO_URL = "./WhatsApp_Image_2025-12-13_at_2.34.53_PM.jpg";
 
 interface BillPreviewProps {
@@ -25,16 +28,44 @@ export function BillPreview({
 }: BillPreviewProps) {
   const [printError, setPrintError] = useState<string | null>(null);
   const [isSystemSettingsOpen, setIsSystemSettingsOpen] = useState(false);
+  const [activeBill, setActiveBill] = useState<Bill>(bill);
   const autoPrintedBillIdRef = useRef<string | null>(null);
   const onAutoPrintDoneRef = useRef(onAutoPrintDone);
   onAutoPrintDoneRef.current = onAutoPrintDone;
 
   const { settings } = usePrintSettings();
 
+  useEffect(() => {
+    setActiveBill(bill);
+  }, [bill]);
+
   const isRental =
-    bill.items.some((item) => item.type === 'rent') ||
-    Boolean(bill.rentalStatus) ||
-    Boolean(bill.apiStatus);
+    activeBill.items.some((item) => item.type === 'rent') ||
+    Boolean(activeBill.rentalStatus) ||
+    Boolean(activeBill.apiStatus);
+
+  useEffect(() => {
+    if (!isRental || !bill.apiId || autoPrint) return;
+    const controller = new AbortController();
+    fetch(`${API_URL}rentals/${bill.apiId}/`, {
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      },
+      signal: controller.signal
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        setActiveBill(mapApiRental(data));
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.error('Failed to fetch single rental bill:', err);
+        }
+      });
+    return () => controller.abort();
+  }, [isRental, bill.apiId, autoPrint]);
 
   const useThermal = !isRental && settings.useThermalForSale;
 
@@ -42,7 +73,7 @@ export function BillPreview({
     setPrintError(null);
     const result = await triggerSilentPrint({
       billType: isRental ? 'rental' : 'sale',
-      bill
+      bill: activeBill
     });
     if (!result.success) {
       setPrintError(
@@ -50,7 +81,7 @@ export function BillPreview({
           'Failed to print the bill. Please check your printer connection.'
       );
     }
-  }, [isRental, bill]);
+  }, [isRental, activeBill]);
 
   useEffect(() => {
     applyPrintPageMode(useThermal ? 'thermal-80mm' : 'a4');
@@ -60,15 +91,15 @@ export function BillPreview({
   }, [useThermal]);
 
   useEffect(() => {
-    if (autoPrint && autoPrintedBillIdRef.current !== bill.id) {
+    if (autoPrint && autoPrintedBillIdRef.current !== activeBill.id) {
       const printTimer = setTimeout(() => {
-        autoPrintedBillIdRef.current = bill.id;
+        autoPrintedBillIdRef.current = activeBill.id;
         onAutoPrintDoneRef.current?.();
         handlePrint();
       }, 500);
       return () => clearTimeout(printTimer);
     }
-  }, [autoPrint, bill.id, handlePrint]);
+  }, [autoPrint, activeBill.id, handlePrint]);
   return (
     <div className="min-h-screen bg-gray-100 py-8 print:py-0 print:bg-white px-4 sm:px-6 lg:px-8 print:px-0">
       <div className="max-w-[8.5in] mx-auto mb-6 flex flex-wrap justify-between items-center gap-3 no-print">
@@ -121,11 +152,11 @@ export function BillPreview({
         }>
         
         {isRental ? (
-          <RentalBillTemplate bill={bill} />
+          <RentalBillTemplate bill={activeBill} />
         ) : useThermal ? (
-          <ThermalSaleBillTemplate bill={bill} />
+          <ThermalSaleBillTemplate bill={activeBill} />
         ) : (
-          <SaleBillTemplate bill={bill} />
+          <SaleBillTemplate bill={activeBill} />
         )}
       </div>
 
@@ -338,6 +369,11 @@ export function RentalBillTemplate({ bill }: {bill: Bill;}) {
               item.rentalFee :
               unitPrice * item.quantity * days;
               const { rupees, cents } = splitPrice(lineTotal);
+              const itemMachineNumber =
+                item.machineNumber ||
+                (item.machineNumbers && item.machineNumbers.length > 0
+                  ? item.machineNumbers.join(', ')
+                  : null);
               return (
                 <tr
                   key={index}
@@ -350,6 +386,11 @@ export function RentalBillTemplate({ bill }: {bill: Bill;}) {
                         (RETURNED)
                       </span>
                     }
+                    {itemMachineNumber && (
+                      <div className="text-[10px] font-mono font-semibold text-black mt-0.5">
+                        Machine No: {itemMachineNumber}
+                      </div>
+                    )}
                   </td>
                   <td className="border border-black px-2 py-1 text-right font-bold">
                     {formatPrice(unitPrice).replace('Rs. ', '')}

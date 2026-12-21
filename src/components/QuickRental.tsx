@@ -21,7 +21,8 @@ import {
   fetchProductDetails } from
 '../hooks/useProductSearch';
 import { useCustomers } from '../hooks/useCustomers';
-import { Product, CustomerRecord, Bill, Customer } from '../types';
+import { Product, CustomerRecord, Bill, CartItem, Customer } from '../types';
+import { extractMachineData } from '../hooks/useRentals';
 import { formatPrice, getPhotoUrl } from '../utils/format';
 import { API_URL } from '../utils/config';
 import { getAuthHeaders } from '../utils/auth';
@@ -388,7 +389,7 @@ export function QuickRental({ onGenerateBill, onCancel }: QuickRentalProps) {
         phone: data.customer_mobile || customer.phone,
         address: data.customer_address || customer.address
       };
-      const finalItems = (data.items || []).map((apiItem: any) => ({
+      const finalItems: CartItem[] = (data.items || []).map((apiItem: any, idx: number) => ({
         product: {
           id: String(apiItem.product),
           name: apiItem.product_name || '',
@@ -404,8 +405,14 @@ export function QuickRental({ onGenerateBill, onCancel }: QuickRentalProps) {
         rentalDays: apiItem.rental_days || 1,
         borrowedDate: apiItem.rental_start_date || today,
         expectedReturnDate: apiItem.rental_end_date || '',
-        status: 'active' as const
+        status: 'active' as const,
+        apiItemId: apiItem.id || undefined,
+        ...extractMachineData(apiItem, items[idx]?.machineNumbers)
       }));
+      const billMachines = extractMachineData(
+        data,
+        finalItems.flatMap((i: CartItem) => i.machineNumbers || [])
+      );
       const deposits = (data.deposit_transactions || []).
       filter((t: any) => t.transaction_type === 'deposit').
       map((t: any) => ({
@@ -415,6 +422,7 @@ export function QuickRental({ onGenerateBill, onCancel }: QuickRentalProps) {
       }));
       const bill: Bill = {
         id: data.bill_number || String(data.id),
+        apiId: data.id || undefined,
         date: new Date().toLocaleDateString(),
         dueDate: '',
         customer: finalCustomer,
@@ -432,7 +440,9 @@ export function QuickRental({ onGenerateBill, onCancel }: QuickRentalProps) {
         customerPhotoUrl: getPhotoUrl(data.customer_photo) || customer.photoUrl,
         customerNic: data.customer_nic || customer.nicNumber,
         nicTaken: data.nic_taken || documentTaken === 'nic',
-        rentalStatus: 'open'
+        rentalStatus: 'open',
+        machineNumber: billMachines.machineNumber,
+        machineNumbers: billMachines.machineNumbers
       };
       onGenerateBill(bill);
     } catch (err: any) {

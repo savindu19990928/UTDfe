@@ -9,7 +9,9 @@ import {
   ExpensesReportData,
   SingleMachineHistoryReportData,
   StockMovementsReportData,
-  AuditLogReportData
+  AuditLogReportData,
+  SalesReportData,
+  StockReportItem
 } from '../types/reports';
 
 /**
@@ -1353,6 +1355,341 @@ export function exportAuditLogReportToExcel(
       ? `audit_log_${user.username}`
       : 'audit_log_all_users';
   downloadWorkbook(wb, `${filePrefix}_${dateStr}.xlsx`);
+}
+
+// -------------------------------------------------------------
+// 11. SALES REPORT EXPORT (Sales Only — Excludes Rentals)
+// -------------------------------------------------------------
+export function exportSalesReportToExcel(
+  data: SalesReportData,
+  startDate?: string,
+  endDate?: string
+): void {
+  const wb = XLSX.utils.book_new();
+  const sDate = startDate || data.start_date || 'Start';
+  const eDate = endDate || data.end_date || 'Today';
+  const dateStr = `${sDate}_to_${eDate}`;
+
+  const bills = Array.isArray(data.sales)
+    ? data.sales
+    : Array.isArray(data.bills)
+    ? data.bills
+    : [];
+  const products = Array.isArray(data.products_summary)
+    ? data.products_summary
+    : [];
+  const salesByUser = Array.isArray(data.sales_by_user)
+    ? data.sales_by_user
+    : [];
+  const refunds = Array.isArray(data.refunds) ? data.refunds : [];
+
+  const billsCount = data.bills_count ?? data.sales_count ?? bills.length;
+  const grossSales = parseNum(data.gross_sales);
+  const totalDiscount = parseNum(data.total_discount);
+  const totalSales = parseNum(data.total_sales ?? data.total_sale_income);
+  const totalRefunds = parseNum(data.total_refunds);
+  const refundsCount = data.refunds_count ?? refunds.length;
+  const netSales =
+    data.net_sales != null ? parseNum(data.net_sales) : totalSales - totalRefunds;
+  const avgBill =
+    data.average_bill_amount != null
+      ? parseNum(data.average_bill_amount)
+      : billsCount > 0
+      ? totalSales / billsCount
+      : 0;
+  const totalQtySold = parseNum(data.total_quantity_sold);
+  const totalReturnedQty = parseNum(data.total_returned_quantity);
+
+  const pmList =
+    Array.isArray(data.payment_methods_breakdown) &&
+    data.payment_methods_breakdown.length > 0
+      ? data.payment_methods_breakdown
+      : data.payment_methods && typeof data.payment_methods === 'object'
+      ? ['cash', 'card', 'bank_transfer']
+          .map((k) => data.payment_methods![k])
+          .filter((v): v is NonNullable<typeof v> => Boolean(v))
+      : [
+          { name: 'Cash', count: 0, total_amount: parseNum(data.total_cash) },
+          { name: 'Card', count: 0, total_amount: parseNum(data.total_card) },
+          {
+            name: 'Bank Transfer',
+            count: 0,
+            total_amount: parseNum(data.total_bank_transfer)
+          }
+        ];
+
+  // Sheet 1: Summary
+  const summaryRows: any[][] = [
+    ['TOOL DEPOT POS - SALES REPORT (SALES ONLY)'],
+    ['Period', `${sDate} to ${eDate}`],
+    ['Generated At', new Date().toLocaleString()],
+    [],
+    ['SALES SUMMARY', 'VALUE'],
+    ['Sales Bills Count', billsCount],
+    ['Gross Sales (LKR)', grossSales],
+    ['Total Discount (LKR)', totalDiscount],
+    ['Total Sales (LKR)', totalSales],
+    ['Sale Refunds Count', refundsCount],
+    ['Sale Refunds Amount (LKR)', totalRefunds],
+    ['Net Sales (LKR)', netSales],
+    ['Average Bill Amount (LKR)', avgBill],
+    ['Total Quantity Sold', totalQtySold],
+    ['Total Returned Quantity', totalReturnedQty],
+    [],
+    ['PAYMENT METHODS BREAKDOWN', 'BILLS COUNT', 'TOTAL AMOUNT (LKR)'],
+    ...pmList.map((pm) => [pm.name, pm.count ?? 0, parseNum(pm.total_amount)])
+  ];
+  XLSX.utils.book_append_sheet(wb, createSheetFromAoa(summaryRows), 'Summary');
+
+  // Sheet 2: Products Summary
+  if (products.length > 0) {
+    const productRows: any[][] = [
+      [
+        'Product ID',
+        'Item No',
+        'Product Name',
+        'Category',
+        'Unit',
+        'Unit Price (LKR)',
+        'Qty Sold',
+        'Returned Qty',
+        'Total Amount (LKR)'
+      ],
+      ...products.map((p) => [
+        p.product_id,
+        p.item_number || '',
+        p.product_name || '',
+        p.category || '',
+        p.unit || '',
+        parseNum(p.unit_price),
+        parseNum(p.quantity_sold),
+        parseNum(p.returned_quantity),
+        parseNum(p.total_amount)
+      ])
+    ];
+    XLSX.utils.book_append_sheet(
+      wb,
+      createSheetFromAoa(productRows),
+      'Products Summary'
+    );
+  }
+
+  // Sheet 3: Sales By User
+  if (salesByUser.length > 0) {
+    const userRows: any[][] = [
+      ['Staff User', 'Bills Count', 'Total Sales (LKR)'],
+      ...salesByUser.map((u) => [
+        u.created_by || 'Unknown',
+        u.count ?? 0,
+        parseNum(u.total_amount)
+      ])
+    ];
+    XLSX.utils.book_append_sheet(
+      wb,
+      createSheetFromAoa(userRows),
+      'Sales By User'
+    );
+  }
+
+  // Sheet 4: Sale Bills
+  const billRows: any[][] = [
+    [
+      'ID',
+      'Bill Number',
+      'Date',
+      'Time',
+      'Customer',
+      'Payment Method',
+      'Staff User',
+      'Items Count',
+      'Gross Amount (LKR)',
+      'Discount (LKR)',
+      'Final Amount (LKR)'
+    ],
+    ...bills.map((b) => [
+      b.id,
+      b.bill_number || '',
+      b.date || '',
+      b.time || '',
+      b.customer_name || 'Walk-in Customer',
+      b.payment_method_display || b.payment_method || '',
+      b.created_by || '',
+      b.items_count ?? (Array.isArray(b.items) ? b.items.length : 0),
+      parseNum(b.total_amount),
+      parseNum(b.discount),
+      parseNum(b.final_amount)
+    ])
+  ];
+  XLSX.utils.book_append_sheet(wb, createSheetFromAoa(billRows), 'Sale Bills');
+
+  // Sheet 5: Sale Bill Items
+  const itemRows: any[][] = [
+    [
+      'Bill Number',
+      'Date',
+      'Customer',
+      'Item No',
+      'Product Name',
+      'Unit',
+      'Qty',
+      'Returned Qty',
+      'Unit Price (LKR)',
+      'Subtotal (LKR)'
+    ]
+  ];
+  bills.forEach((b) => {
+    (b.items || []).forEach((it) => {
+      itemRows.push([
+        b.bill_number || '',
+        b.date || '',
+        b.customer_name || 'Walk-in Customer',
+        it.item_number || '',
+        it.product_name || '',
+        it.unit || '',
+        parseNum(it.quantity),
+        parseNum(it.returned_quantity),
+        parseNum(it.unit_price),
+        parseNum(it.subtotal)
+      ]);
+    });
+  });
+  if (itemRows.length > 1) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      createSheetFromAoa(itemRows),
+      'Sale Bill Items'
+    );
+  }
+
+  // Sheet 6: Sale Refunds
+  if (refunds.length > 0) {
+    const refundRows: any[][] = [
+      [
+        'ID',
+        'Bill Number',
+        'Customer',
+        'Date & Time',
+        'Recorded By',
+        'Reference',
+        'Notes',
+        'Amount (LKR)'
+      ],
+      ...refunds.map((r) => [
+        r.id,
+        r.bill_number || '',
+        r.customer_name || 'Walk-in Customer',
+        r.created_at || '',
+        r.created_by || '',
+        r.reference || '',
+        r.notes || '',
+        parseNum(r.amount)
+      ])
+    ];
+    XLSX.utils.book_append_sheet(
+      wb,
+      createSheetFromAoa(refundRows),
+      'Sale Refunds'
+    );
+  }
+
+  downloadWorkbook(wb, `sales_report_${dateStr}.xlsx`);
+}
+
+// -------------------------------------------------------------
+// 12. STOCK REPORT EXPORT (With Prices & Types)
+// -------------------------------------------------------------
+export function exportStockReportToExcel(
+  data: StockReportItem[] | Record<string, any>,
+  reportType: 'stock_all' | 'stock_sales' | 'stock_rentals',
+  reportTitle: string
+): void {
+  const wb = XLSX.utils.book_new();
+  const items: StockReportItem[] = Array.isArray(data)
+    ? data
+    : Array.isArray((data as any)?.items)
+    ? (data as any).items
+    : Array.isArray((data as any)?.products)
+    ? (data as any).products
+    : [];
+
+  const resolveType = (item: StockReportItem): string => {
+    if (item.product_type) return item.product_type;
+    if (item.category_type === 'rent' || reportType === 'stock_rentals') {
+      return 'Renting';
+    }
+    return 'Selling';
+  };
+
+  const isNoStock = (val: string | number | undefined): boolean => {
+    if (val == null) return true;
+    const s = String(val).trim().toLowerCase();
+    return s === '' || s === 'no stock' || s === 'n/a';
+  };
+
+  const sellingCount = items.filter(
+    (it) => resolveType(it).toLowerCase() === 'selling'
+  ).length;
+  const rentingCount = items.filter(
+    (it) => resolveType(it).toLowerCase() === 'renting'
+  ).length;
+  const trackedItems = items.filter((it) => !isNoStock(it.current_stock));
+  const outOfStockCount = trackedItems.filter(
+    (it) => parseNum(it.current_stock) <= 0
+  ).length;
+
+  const summaryRows: any[][] = [
+    [`TOOL DEPOT POS - ${reportTitle.toUpperCase()}`],
+    ['Generated At', new Date().toLocaleString()],
+    [],
+    ['SUMMARY METRIC', 'COUNT'],
+    ['Total Products', items.length],
+    ['Selling Products', sellingCount],
+    ['Renting Products', rentingCount],
+    ['Stock-Tracked Products', trackedItems.length],
+    ['Out of Stock Products', outOfStockCount]
+  ];
+  XLSX.utils.book_append_sheet(wb, createSheetFromAoa(summaryRows), 'Summary');
+
+  const stockRows: any[][] = [
+    [
+      'ID',
+      'Item No',
+      'Product',
+      'Category',
+      'Type',
+      'Price (LKR)',
+      'Current Stock',
+      'Unit'
+    ],
+    ...items.map((item) => {
+      const priceVal = parseNum(
+        item.price ?? item.unit_price ?? item.price_formatted
+      );
+      const stockCell = isNoStock(item.current_stock)
+        ? 'No Stock'
+        : cleanStockNum(item.current_stock);
+      return [
+        item.id ?? '',
+        item.item_number || '',
+        item.name || '',
+        item.category || '',
+        resolveType(item),
+        priceVal,
+        stockCell,
+        item.unit || ''
+      ];
+    })
+  ];
+  XLSX.utils.book_append_sheet(
+    wb,
+    createSheetFromAoa(stockRows),
+    'Stock Report'
+  );
+
+  downloadWorkbook(
+    wb,
+    `${reportType}_report_${new Date().toISOString().slice(0, 10)}.xlsx`
+  );
 }
 
 

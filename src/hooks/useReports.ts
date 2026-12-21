@@ -6,6 +6,7 @@ import { StockMovementReportItem } from '../types/reports';
 
 export type ReportType =
   | 'financial'
+  | 'sales'
   | 'expenses'
   | 'opened_bills'
   | 'unsettled_bills'
@@ -41,7 +42,7 @@ export interface ReportResponse {
   report_type: string;
   start_date?: string;
   end_date?: string;
-  data: Record<string, any>;
+  data: any;
 }
 
 export function useReports() {

@@ -600,5 +600,141 @@ export interface AllUsersHistoryReportData {
 
 export type AuditLogReportData = SingleUserHistoryReportData & AllUsersHistoryReportData;
 
+// -------------------------------------------------------------
+// SALES REPORT TYPES (Sales Only — Excludes Rentals)
+// -------------------------------------------------------------
+export interface SalesPaymentMethodItem {
+  name: string;
+  count: number;
+  total_amount: string | number;
+  total_amount_formatted?: string;
+}
+
+export interface SalesPaymentMethodsMap {
+  cash?: SalesPaymentMethodItem;
+  card?: SalesPaymentMethodItem;
+  bank_transfer?: SalesPaymentMethodItem;
+  [key: string]: SalesPaymentMethodItem | undefined;
+}
+
+export interface SalesProductSummaryItem {
+  product_id: number;
+  item_number: string;
+  product_name: string;
+  category?: string;
+  unit?: string;
+  unit_price: string | number;
+  unit_price_formatted?: string;
+  quantity_sold: string | number;
+  returned_quantity?: string | number;
+  total_amount: string | number;
+  total_amount_formatted?: string;
+}
+
+export interface SalesByUserItem {
+  created_by: string;
+  count: number;
+  total_amount: string | number;
+  total_amount_formatted?: string;
+}
+
+export interface SaleBillReportItemLine {
+  product_id: number;
+  item_number?: string;
+  product_name: string;
+  unit?: string;
+  quantity: string | number;
+  returned_quantity?: string | number;
+  unit_price: string | number;
+  unit_price_formatted?: string;
+  subtotal: string | number;
+  subtotal_formatted?: string;
+}
+
+export interface SaleBillReportItem {
+  id: number;
+  bill_number: string;
+  customer_name?: string;
+  date?: string;
+  time?: string;
+  created_at?: string;
+  payment_method?: string;
+  payment_method_display?: string;
+  created_by?: string;
+  total_amount: string | number;
+  total_amount_formatted?: string;
+  discount: string | number;
+  discount_formatted?: string;
+  final_amount: string | number;
+  final_amount_formatted?: string;
+  items_count?: number;
+  items?: SaleBillReportItemLine[];
+}
+
+export interface SaleRefundReportItem {
+  id: number;
+  bill_number?: string;
+  customer_name?: string;
+  amount: string | number;
+  amount_formatted?: string;
+  created_at?: string;
+  created_by?: string;
+  reference?: string;
+  notes?: string;
+}
+
+export interface SalesReportData {
+  start_date?: string;
+  end_date?: string;
+  bills_count?: number;
+  sales_count?: number;
+  gross_sales?: string | number;
+  gross_sales_formatted?: string;
+  total_discount?: string | number;
+  total_discount_formatted?: string;
+  total_sales?: string | number;
+  total_sale_income?: string | number;
+  total_sales_formatted?: string;
+  total_refunds?: string | number;
+  total_refunds_formatted?: string;
+  refunds_count?: number;
+  net_sales?: string | number;
+  net_sales_formatted?: string;
+  average_bill_amount?: string | number;
+  average_bill_amount_formatted?: string;
+  total_quantity_sold?: string | number;
+  total_returned_quantity?: string | number;
+  total_cash?: string | number;
+  total_cash_formatted?: string;
+  total_card?: string | number;
+  total_card_formatted?: string;
+  total_bank_transfer?: string | number;
+  total_bank_transfer_formatted?: string;
+  payment_methods?: SalesPaymentMethodsMap;
+  payment_methods_breakdown?: SalesPaymentMethodItem[];
+  products_summary?: SalesProductSummaryItem[];
+  sales_by_user?: SalesByUserItem[];
+  sales?: SaleBillReportItem[];
+  bills?: SaleBillReportItem[];
+  refunds?: SaleRefundReportItem[];
+}
+
+// -------------------------------------------------------------
+// STOCK REPORT TYPES (With Prices & Types for Sale & Rental)
+// -------------------------------------------------------------
+export interface StockReportItem {
+  id?: number;
+  item_number: string;
+  name: string;
+  category: string;
+  category_type?: 'sell' | 'rent' | string;
+  product_type?: 'Selling' | 'Renting' | string;
+  price?: number | string;
+  unit_price?: number | string;
+  price_formatted?: string;
+  current_stock: string | number;
+  unit?: string;
+}
+
 
 

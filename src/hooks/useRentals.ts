@@ -66,7 +66,43 @@ function mapApiStatus(status: string): Bill['rentalStatus'] {
   }
 }
 
+export function extractMachineData(
+  raw: any,
+  fallbackNumbers?: string[]
+): { machineNumber: string | null; machineNumbers: string[] } {
+  let machineNumbers: string[] = [];
+
+  if (Array.isArray(raw?.machine_numbers)) {
+    machineNumbers = raw.machine_numbers
+      .map((m: any) => String(m ?? '').trim())
+      .filter((m: string) => m.length > 0);
+  } else if (Array.isArray(raw?.machines) && raw.machines.length > 0) {
+    machineNumbers = raw.machines
+      .map((m: any) => String(m?.machine_number ?? '').trim())
+      .filter((m: string) => m.length > 0);
+  } else if (typeof raw?.machine_number === 'string' && raw.machine_number.trim()) {
+    machineNumbers = raw.machine_number
+      .split(',')
+      .map((m: string) => m.trim())
+      .filter((m: string) => m.length > 0);
+  } else if (Array.isArray(fallbackNumbers) && fallbackNumbers.length > 0) {
+    machineNumbers = fallbackNumbers
+      .map((m) => String(m ?? '').trim())
+      .filter((m) => m.length > 0);
+  }
+
+  const machineNumber =
+    typeof raw?.machine_number === 'string' && raw.machine_number.trim()
+      ? raw.machine_number.trim()
+      : machineNumbers.length > 0
+      ? machineNumbers.join(', ')
+      : null;
+
+  return { machineNumber, machineNumbers };
+}
+
 function mapRentalItem(raw: any): CartItem {
+  const { machineNumber, machineNumbers } = extractMachineData(raw);
   return {
     product: {
       id: String(raw.product || ''),
@@ -90,7 +126,9 @@ function mapRentalItem(raw: any): CartItem {
     rentalFee:
     raw.rental_fee !== undefined && raw.rental_fee !== null ?
     parseFloat(raw.rental_fee) :
-    undefined
+    undefined,
+    machineNumber,
+    machineNumbers
   };
 }
 
@@ -115,8 +153,12 @@ function mapRentalFine(raw: any) {
   };
 }
 
-function mapApiRental(raw: any, options?: { forceCancelled?: boolean }): Bill {
+export function mapApiRental(raw: any, options?: { forceCancelled?: boolean }): Bill {
   const items: CartItem[] = (raw.items || []).map(mapRentalItem);
+  const billMachines = extractMachineData(
+    raw,
+    items.flatMap((it) => it.machineNumbers || [])
+  );
   const depositTransactions = raw.deposit_transactions || [];
   const deposits = depositTransactions.
   filter((t: any) => t.transaction_type === 'deposit').
@@ -198,7 +240,9 @@ function mapApiRental(raw: any, options?: { forceCancelled?: boolean }): Bill {
     isDrivingLicenceTaken: raw.is_driving_licence_taken || false,
     rentalStatus,
     apiStatus: isCancelled ? 'cancelled' : (raw.status as ApiRentalStatus | undefined),
-    isCancelled
+    isCancelled,
+    machineNumber: billMachines.machineNumber,
+    machineNumbers: billMachines.machineNumbers
   };
 }
 
@@ -281,7 +325,7 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
       status
     );
 
-    const cacheKey = `rentals:${baseUrl}`;
+    const cacheKey = `rentals:v2:${baseUrl}`;
 
     // Stale-while-revalidate — show cached instantly
     let cached: {
@@ -501,7 +545,7 @@ export function useRentals(options?: UseRentalsOptions): UseRentalsReturn {
             debouncedSearch,
             status
           );
-          const cacheKey = `rentals:${baseUrl}`;
+          const cacheKey = `rentals:v2:${baseUrl}`;
           const cached = getCached<any>(cacheKey);
           if (cached) {
             setCache(cacheKey, {

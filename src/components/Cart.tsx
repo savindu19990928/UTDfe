@@ -19,7 +19,8 @@ import {
 } from
   'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Customer, Bill, CustomerRecord, DepositEntry } from '../types';
+import { Customer, Bill, CartItem as CartItemType, CustomerRecord, DepositEntry } from '../types';
+import { extractMachineData } from '../hooks/useRentals';
 import { formatPrice, getPhotoUrl, toDiscountPercent } from '../utils/format';
 import { API_URL } from '../utils/config';
 import { getAuthHeaders } from '../utils/auth';
@@ -181,7 +182,7 @@ export function Cart({ onGenerateBill, onContinueShopping }: CartProps) {
           phone: data.customer_mobile || selectedCustomerData.phone,
           address: data.customer_address || selectedCustomerData.address
         };
-        const finalItems = (data.items || []).map((apiItem: any) => ({
+        const finalItems: CartItemType[] = (data.items || []).map((apiItem: any) => ({
           product: {
             id: String(apiItem.product),
             name: apiItem.product_name || '',
@@ -200,8 +201,14 @@ export function Cart({ onGenerateBill, onContinueShopping }: CartProps) {
           actualReturnDate: apiItem.returned_date || undefined,
           status: apiItem.is_returned ?
             'returned' as const :
-            'active' as const
+            'active' as const,
+          apiItemId: apiItem.id || undefined,
+          ...extractMachineData(apiItem)
         }));
+        const billMachines = extractMachineData(
+          data,
+          finalItems.flatMap((i: CartItemType) => i.machineNumbers || [])
+        );
         const deposits = (data.deposit_transactions || []).
           filter((t: any) => t.transaction_type === 'deposit').
           map((t: any) => ({
@@ -215,6 +222,7 @@ export function Cart({ onGenerateBill, onContinueShopping }: CartProps) {
         const subtotal = totalRentalFee + billDiscountAmount;
         const bill: Bill = {
           id: data.bill_number || String(data.id),
+          apiId: data.id || undefined,
           date: data.created_at ?
             new Date(data.created_at).toLocaleDateString() :
             new Date().toLocaleDateString(),
@@ -239,7 +247,9 @@ export function Cart({ onGenerateBill, onContinueShopping }: CartProps) {
           customerNic:
             data.customer_nic || selectedCustomerData.nicNumber || undefined,
           nicTaken: data.nic_taken || nicTaken,
-          rentalStatus: 'open'
+          rentalStatus: 'open',
+          machineNumber: billMachines.machineNumber,
+          machineNumbers: billMachines.machineNumbers
         };
         onGenerateBill(bill);
       } catch (err: any) {

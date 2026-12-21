@@ -2073,6 +2073,11 @@ export function HistoryPage({
                       <div key={i} className="flex justify-between text-sm">
                         <span className="text-gray-700">
                           {item.product.name} ×{formatQuantity(item.quantity, item.product.unit)}
+                          {item.machineNumber && (
+                            <span className="ml-1.5 text-xs font-mono text-slate-500">
+                              [{item.machineNumber}]
+                            </span>
+                          )}
                         </span>
                         <span className="font-medium text-gray-500">
                           {formatPrice(item.product.rentPricePerDay || 0)}/day
@@ -2537,6 +2542,15 @@ export function HistoryPage({
                             returnSingleItemModal.itemIndex].
                             product.name
                         }
+                        {returnSingleItemModal.bill.items[
+                          returnSingleItemModal.itemIndex
+                        ].machineNumber && (
+                          <span className="ml-1.5 font-mono text-slate-600">
+                            [{returnSingleItemModal.bill.items[
+                              returnSingleItemModal.itemIndex
+                            ].machineNumber}]
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>

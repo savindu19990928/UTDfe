@@ -222,6 +222,7 @@ export function BillManagement({
               <tr className="bg-gray-50 text-left text-xs font-bold text-gray-500 uppercase">
                 <th className="px-4 py-3">Bill No.</th>
                 <th className="px-4 py-3">Customer</th>
+                {tab === 'rentals' && <th className="px-4 py-3">Machine No.</th>}
                 <th className="px-4 py-3">Date</th>
                 {tab === 'rentals' && <th className="px-4 py-3">Status</th>}
                 <th className="px-4 py-3 text-right">Total</th>
@@ -237,6 +238,17 @@ export function BillManagement({
                       {b.id}
                     </td>
                     <td className="px-4 py-3 text-gray-600">{b.customer.name}</td>
+                    {tab === 'rentals' && (
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                        {b.machineNumber ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-semibold">
+                            {b.machineNumber}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-gray-500">{b.date}</td>
                     {tab === 'rentals' && (
                       <td className="px-4 py-3">

@@ -18,6 +18,8 @@ import { API_URL } from '../../utils/config';
 import { getAuthHeaders, isSuperUser } from '../../utils/auth';
 import { ClosedBillsReportView } from './reports/ClosedBillsReportView';
 import { FinancialReportView } from './reports/FinancialReportView';
+import { SalesReportView } from './reports/SalesReportView';
+import { StockReportView } from './reports/StockReportView';
 import { OpenedBillsReportView } from './reports/OpenedBillsReportView';
 import { UnsettledBillsReportView } from './reports/UnsettledBillsReportView';
 import { RentedItemsReportView } from './reports/RentedItemsReportView';
@@ -28,6 +30,8 @@ import { StockMovementsReportView } from './reports/StockMovementsReportView';
 import { AuditLogReportView } from './reports/AuditLogReportView';
 import {
   exportFinancialReportToExcel,
+  exportSalesReportToExcel,
+  exportStockReportToExcel,
   exportOpenedBillsReportToExcel,
   exportUnsettledBillsReportToExcel,
   exportClosedBillsReportToExcel,
@@ -68,6 +72,12 @@ const REPORTS: {
   {
     value: 'financial',
     label: 'Financial Report',
+    hasStartDate: true,
+    hasEndDate: true
+  },
+  {
+    value: 'sales',
+    label: 'Sales Report',
     hasStartDate: true,
     hasEndDate: true
   },
@@ -645,6 +655,22 @@ export function ReportsPage() {
         startDate || report.start_date,
         endDate || report.end_date
       );
+    } else if (activeReportType === 'sales') {
+      exportSalesReportToExcel(
+        report.data as any,
+        startDate || report.start_date,
+        endDate || report.end_date
+      );
+    } else if (
+      activeReportType === 'stock_all' ||
+      activeReportType === 'stock_sales' ||
+      activeReportType === 'stock_rentals'
+    ) {
+      exportStockReportToExcel(
+        report.data as any,
+        activeReportType,
+        activeMeta.label
+      );
     } else if (activeReportType === 'expenses') {
       exportExpensesReportToExcel(
         report.data as any,
@@ -739,12 +765,16 @@ export function ReportsPage() {
 
   const customViews: ReportType[] = [
     'financial',
+    'sales',
     'expenses',
     'opened_bills',
     'unsettled_bills',
     'closed_bills',
     'rented_items',
     'held_documents',
+    'stock_all',
+    'stock_sales',
+    'stock_rentals',
     'machine_history',
     'stock_movements',
     'audit_log',
@@ -1038,6 +1068,26 @@ export function ReportsPage() {
               endDate={endDate || report.end_date}
             />
           )}
+
+          {/* Sales Report View (Sales Only — Excludes Rentals) */}
+          {report && activeReportType === 'sales' && (
+            <SalesReportView
+              data={report.data as any}
+              startDate={startDate || report.start_date}
+              endDate={endDate || report.end_date}
+            />
+          )}
+
+          {/* Stock Report View (All / Sales / Rentals with Prices & Types) */}
+          {report &&
+            (activeReportType === 'stock_all' ||
+              activeReportType === 'stock_sales' ||
+              activeReportType === 'stock_rentals') && (
+              <StockReportView
+                data={report.data as any}
+                reportType={activeReportType}
+              />
+            )}
 
           {/* Opened Bills Report View */}
           {report && activeReportType === 'opened_bills' && (

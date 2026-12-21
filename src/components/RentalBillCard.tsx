@@ -374,6 +374,7 @@ export const RentalBillCard = memo(function RentalBillCard({
           <thead className="bg-gray-50 text-gray-500 text-xs font-medium">
             <tr>
               <th className="px-4 py-2 text-left">Item</th>
+              <th className="px-4 py-2 text-left">Machine No</th>
               <th className="px-4 py-2 text-center">Start</th>
               <th className="px-4 py-2 text-center">Return</th>
               <th className="px-4 py-2 text-center">Days</th>
@@ -420,6 +421,26 @@ export const RentalBillCard = memo(function RentalBillCard({
                           ''}
                       </span>
                     </div>
+                  </td>
+                  <td className="px-4 py-2.5 text-left">
+                    {item.machineNumbers && item.machineNumbers.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {item.machineNumbers.map((mn, mIdx) => (
+                          <span
+                            key={`${mn}-${mIdx}`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200"
+                          >
+                            {mn}
+                          </span>
+                        ))}
+                      </div>
+                    ) : item.machineNumber ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        {item.machineNumber}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">-</span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-center text-xs text-gray-600">
                     {item.borrowedDate || bill.date}

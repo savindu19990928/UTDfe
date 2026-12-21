@@ -55,6 +55,8 @@ export type CartItem = {
   apiItemId?: number;
   returnedQuantity?: number;
   rentalFee?: number;
+  machineNumber?: string | null;
+  machineNumbers?: string[];
 };
 
 export type RentalRecord = {
@@ -190,6 +192,8 @@ export type Bill = {
   apiStatus?: ApiRentalStatus;
   isCancelled?: boolean;
   hasRefunded?: boolean;
+  machineNumber?: string | null;
+  machineNumbers?: string[];
 };
 
 export type CashTransaction = {
